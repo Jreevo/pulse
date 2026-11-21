@@ -1,0 +1,217 @@
+import Foundation
+import Combine
+
+// MARK: - Preferences
+
+enum MenuBarStyle: String, CaseIterable, Identifiable {
+    case graphs, numbers, ring
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .graphs: "Mini graphs"
+        case .numbers: "Numbers"
+        case .ring: "Single icon"
+        }
+    }
+}
+
+enum ProcessSort: String { case cpu, memory }
+
+final class Prefs: ObservableObject {
+    static let shared = Prefs()
+    private let d = UserDefaults.standard
+
+    @Published var style: MenuBarStyle { didSet { d.set(style.rawValue, forKey: "style") } }
+    @Published var showCPU: Bool { didSet { d.set(showCPU, forKey: "showCPU") } }
+    @Published var showRAM: Bool { didSet { d.set(showRAM, forKey: "showRAM") } }
+    @Published var showNet: Bool { didSet { d.set(showNet, forKey: "showNet") } }
+    @Published var refreshSeconds: Double { didSet { d.set(refreshSeconds, forKey: "refreshSeconds") } }
+    @Published var processSort: ProcessSort { didSet { d.set(processSort.rawValue, forKey: "processSort") } }
+
+    @Published var cpuAlert: Bool { didSet { d.set(cpuAlert, forKey: "cpuAlert") } }
+    @Published var cpuThreshold: Double { didSet { d.set(cpuThreshold, forKey: "cpuThreshold") } }
+    @Published var cpuMinutes: Double { didSet { d.set(cpuMinutes, forKey: "cpuMinutes") } }
+    @Published var memoryAlert: Bool { didSet { d.set(memoryAlert, forKey: "memoryAlert") } }
+    @Published var diskAlert: Bool { didSet { d.set(diskAlert, forKey: "diskAlert") } }
+    @Published var diskThresholdGB: Double { didSet { d.set(diskThresholdGB, forKey: "diskThresholdGB") } }
+    @Published var tempAlert: Bool { didSet { d.set(tempAlert, forKey: "tempAlert") } }
+    @Published var tempThreshold: Double { didSet { d.set(tempThreshold, forKey: "tempThreshold") } }
+
+    private init() {
+        d.register(defaults: [
+            "style": MenuBarStyle.graphs.rawValue,
+            "showCPU": true, "showRAM": true, "showNet": true,
+            "refreshSeconds": 2.0, "processSort": ProcessSort.cpu.rawValue,
+            "cpuAlert": true, "cpuThreshold": 90.0, "cpuMinutes": 1.0,
+            "memoryAlert": true,
+            "diskAlert": true, "diskThresholdGB": 10.0,
+            "tempAlert": false, "tempThreshold": 95.0,
+        ])
+        style = MenuBarStyle(rawValue: d.string(forKey: "style") ?? "") ?? .graphs
+        showCPU = d.bool(forKey: "showCPU")
+        showRAM = d.bool(forKey: "showRAM")
+        showNet = d.bool(forKey: "showNet")
+        refreshSeconds = d.double(forKey: "refreshSeconds")
+        processSort = ProcessSort(rawValue: d.string(forKey: "processSort") ?? "") ?? .cpu
+        cpuAlert = d.bool(forKey: "cpuAlert")
+        cpuThreshold = d.double(forKey: "cpuThreshold")
+        cpuMinutes = d.double(forKey: "cpuMinutes")
+        memoryAlert = d.bool(forKey: "memoryAlert")
+        diskAlert = d.bool(forKey: "diskAlert")
+        diskThresholdGB = d.double(forKey: "diskThresholdGB")
+        tempAlert = d.bool(forKey: "tempAlert")
+        tempThreshold = d.double(forKey: "tempThreshold")
+    }
+}
+
+// MARK: - Monitor
+
+/// Fixed-length rolling history for graphs.
+struct History {
+    private(set) var values: [Double]
+    init(count: Int) { values = Array(repeating: 0, count: count) }
+    mutating func push(_ v: Double) { values.removeFirst(); values.append(v) }
+}
+
+final class SystemMonitor: ObservableObject {
+    static let historyLength = 60
+
+    @Published private(set) var cpu = CPUReading()
+    @Published private(set) var memory = MemoryReading()
+    @Published private(set) var network = NetworkReading()
+    @Published private(set) var disk = DiskReading()
+    @Published private(set) var battery = BatteryReading()
+    @Published private(set) var temperature: Double?
+    @Published private(set) var processes: [ProcessGroup] = []
+    @Published private(set) var cpuHistory = History(count: historyLength)
+    @Published private(set) var memHistory = History(count: historyLength)
+    @Published private(set) var downHistory = History(count: historyLength)
+    @Published private(set) var upHistory = History(count: historyLength)
+    @Published private(set) var todayDown: UInt64 = 0
+    @Published private(set) var todayUp: UInt64 = 0
+
+    /// Process scanning is the most expensive sensor, so it only runs while the panel is open.
+    var panelVisible = false {
+        didSet {
+            guard panelVisible != oldValue else { return }
+            if panelVisible {
+                // First CPU% needs two samples; show the list ~0.5s after opening rather than waiting a full tick.
+                processSensor.reset()
+                processSensor.sample { _ in }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshProcesses() }
+            } else {
+                processes = []
+            }
+        }
+    }
+
+    let tick = PassthroughSubject<Void, Never>()
+
+    private let cpuSensor = CPUSensor()
+    private let memSensor = MemorySensor()
+    private let netSensor = NetworkSensor()
+    private let diskSensor = DiskSensor()
+    private let batterySensor = BatterySensor()
+    private let tempSensor = TemperatureSensor()
+    private let processSensor = ProcessSensor()
+    private var timer: Timer?
+    private var cancellables = Set<AnyCancellable>()
+    private var dayKey: String
+    private var lastSave = Date()
+
+    init() {
+        let d = UserDefaults.standard
+        dayKey = Self.todayKey()
+        if d.string(forKey: "netDay") == dayKey {
+            todayDown = UInt64(d.double(forKey: "netDown"))
+            todayUp = UInt64(d.double(forKey: "netUp"))
+        }
+        // Rate-based sensors need a baseline; take the first real sample after a short gap
+        // so a near-zero interval can't produce a huge fake spike in the graphs.
+        _ = cpuSensor.read(); _ = netSensor.read(); _ = diskSensor.read()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.sample() }
+        Prefs.shared.$refreshSeconds.removeDuplicates().sink { [weak self] s in self?.startTimer(s) }.store(in: &cancellables)
+    }
+
+    private func startTimer(_ seconds: Double) {
+        timer?.invalidate()
+        let t = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in self?.sample() }
+        t.tolerance = seconds * 0.1
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func refreshProcesses() {
+        guard panelVisible else { return }
+        processSensor.sample { [weak self] groups in
+            guard let self, self.panelVisible else { return }
+            self.processes = groups
+        }
+    }
+
+    private func sample() {
+        cpu = cpuSensor.read()
+        memory = memSensor.read()
+        network = netSensor.read()
+        disk = diskSensor.read()
+        battery = batterySensor.read()
+        temperature = tempSensor.read()
+        refreshProcesses()
+
+        cpuHistory.push(cpu.total)
+        memHistory.push(memory.fraction)
+        downHistory.push(network.downPerSec)
+        upHistory.push(network.upPerSec)
+
+        let key = Self.todayKey()
+        if key != dayKey { dayKey = key; todayDown = 0; todayUp = 0 }
+        todayDown &+= network.downDelta
+        todayUp &+= network.upDelta
+        if Date().timeIntervalSince(lastSave) > 30 { saveTotals() }
+
+        tick.send()
+    }
+
+    func saveTotals() {
+        lastSave = Date()
+        let d = UserDefaults.standard
+        d.set(dayKey, forKey: "netDay")
+        d.set(Double(todayDown), forKey: "netDown")
+        d.set(Double(todayUp), forKey: "netUp")
+    }
+
+    private static func todayKey() -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        return "\(c.year!)-\(c.month!)-\(c.day!)"
+    }
+}
+
+// MARK: - Formatting
+
+enum Fmt {
+    static func bytes(_ b: Double, decimals: Int = 1) -> String {
+        let units = ["B", "KB", "MB", "GB", "TB"]
+        var v = b, i = 0
+        while v >= 1000 && i < units.count - 1 { v /= 1000; i += 1 }
+        return i == 0 ? "\(Int(v)) B" : String(format: "%.\(v >= 100 ? 0 : decimals)f %@", v, units[i])
+    }
+    static func bytes(_ b: UInt64) -> String { bytes(Double(b)) }
+    static func gb(_ b: UInt64) -> String { String(format: "%.1f", Double(b) / 1_073_741_824) }
+    static func rate(_ bps: Double) -> String { bytes(bps) + "/s" }
+
+    /// Compact form for the menu bar: "1.2M", "84K", "0K".
+    static func compactRate(_ bps: Double) -> String {
+        if bps >= 1_000_000_000 { return String(format: "%.1fG", bps / 1_000_000_000) }
+        if bps >= 10_000_000 { return String(format: "%.0fM", bps / 1_000_000) }
+        if bps >= 1_000_000 { return String(format: "%.1fM", bps / 1_000_000) }
+        return String(format: "%.0fK", bps / 1000)
+    }
+    static func pct(_ f: Double) -> String { "\(Int((f * 100).rounded()))%" }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        let m = Int(seconds) / 60, h = m / 60, d = h / 24
+        if d > 0 { return "\(d)d \(h % 24)h" }
+        if h > 0 { return "\(h)h \(m % 60)m" }
+        return "\(m)m"
+    }
+}

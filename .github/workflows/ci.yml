@@ -1,0 +1,19 @@
+# Optional GitHub Actions mirror of scripts/build-app.sh. Manual dispatch only: local builds are the
+# source of truth (CLAUDE.md "Git"). Enable push/pull_request triggers only when Jerry asks for
+# GitHub integration.
+name: Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Pulse.app
+        run: scripts/build-app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pulse.app
+          path: build/Pulse.app

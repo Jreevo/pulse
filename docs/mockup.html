@@ -1,0 +1,264 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  .desk {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    height: 600px;
+    background:
+      radial-gradient(120% 90% at 15% 110%, #f0803c 0%, transparent 55%),
+      radial-gradient(90% 80% at 95% 100%, #7b3fe4 0%, transparent 60%),
+      linear-gradient(160deg, #1d2b64 0%, #3a2a7a 55%, #6b2f6f 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-sans);
+    color: #fff;
+  }
+  /* ---------- menu bar ---------- */
+  .bar {
+    height: 26px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; font-size: 13px;
+    background: rgba(20, 20, 30, .38);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+  .bar .left, .bar .right { display: flex; align-items: center; gap: 16px; }
+  .bar .left b { font-weight: 700; }
+  .bar .left span { opacity: .92; }
+  .apple { width: 13px; height: 15px; }
+  .stat {
+    display: flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 5px;
+    font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500;
+  }
+  .stat.active { background: rgba(255,255,255,.22); }
+  .stat svg { display: block; }
+  .stat .lbl { font-size: 9px; font-weight: 700; letter-spacing: .4px; opacity: .7; line-height: 1; }
+  .netstack { display: flex; flex-direction: column; line-height: 10px; font-size: 9.5px; text-align: right; }
+  .sysicons { display: flex; gap: 14px; align-items: center; opacity: .95; }
+
+  /* ---------- popover ---------- */
+  .pop {
+    position: absolute; top: 32px; right: 128px; width: 340px;
+    background: rgba(32, 32, 40, .78);
+    backdrop-filter: blur(30px) saturate(180%);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+    padding: 12px; font-size: 12px;
+  }
+  .pop-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 8px; }
+  .pop-h .t { font-weight: 600; font-size: 13px; }
+  .pop-h .s { opacity: .55; font-size: 11px; }
+  .card {
+    background: rgba(255,255,255,.06); border-radius: 9px; padding: 9px 10px; margin-bottom: 8px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .name { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .big { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sub { opacity: .55; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .spark { width: 100%; height: 34px; display: block; margin-top: 6px; }
+  .cores { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; margin-top: 6px; height: 18px; align-items: end; }
+  .cores i { display: block; background: #4fa3ff; border-radius: 2px; min-height: 2px; transition: height .6s; }
+  .cores i.e { background: #7fd1a8; }
+  .meter { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; display: flex; margin-top: 7px; }
+  .meter span { display: block; height: 100%; transition: width .6s; }
+  .legend { display: flex; gap: 10px; margin-top: 5px; font-size: 10px; opacity: .7; }
+  .legend em { font-style: normal; display: inline-flex; align-items: center; gap: 4px; }
+  .legend em::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--c); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid2 .card { margin-bottom: 0; }
+  .procs { margin-top: 8px; }
+  .procs .p { display: flex; justify-content: space-between; padding: 3px 2px; font-variant-numeric: tabular-nums; }
+  .procs .p span:first-child { opacity: .85; }
+  .procs .p span:last-child { opacity: .6; }
+  .sectlbl { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; opacity: .45; padding: 4px 2px 2px; }
+  .foot { display: flex; justify-content: space-between; border-top: 1px solid rgba(255,255,255,.1); margin-top: 8px; padding-top: 8px; font-size: 12px; }
+  .foot span { opacity: .8; padding: 2px 6px; border-radius: 5px; }
+  .foot span:hover { background: rgba(255,255,255,.12); }
+  .kbd { opacity: .45; margin-left: 4px; }
+
+  /* ---------- style options ---------- */
+  .opts-title { margin: 18px 2px 8px; font-size: 13px; font-weight: 600; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .opt { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+  .opt .mini {
+    height: 26px; border-radius: 6px; display: flex; justify-content: flex-end; align-items: center; gap: 10px;
+    padding: 0 10px; background: linear-gradient(90deg, #2b2f5a, #4a2f6e); color: #fff; font-size: 11.5px;
+    font-family: -apple-system, BlinkMacSystemFont, var(--font-sans); font-variant-numeric: tabular-nums;
+  }
+  .opt h4 { margin: 10px 0 2px; font-size: 12.5px; }
+  .opt p { margin: 0; font-size: 11.5px; color: var(--muted-foreground); }
+</style>
+</head>
+<body>
+
+<div class="desk">
+  <!-- menu bar -->
+  <div class="bar">
+    <div class="left">
+      <svg class="apple" viewBox="0 0 170 200" fill="#fff"><path d="M150 155c-6 13-9 19-17 31-11 16-26 36-45 36-17 0-21-11-44-11s-28 11-45 11c-19 0-33-18-44-34C-15 143-19 92-1 64c13-20 33-31 52-31 19 0 31 11 47 11 16 0 25-11 47-11 17 0 35 9 48 25-42 23-35 83 7 97zM112 21c8-10 14-25 12-40-13 1-29 9-38 20-8 10-15 25-12 39 14 1 29-8 38-19z" transform="translate(10 0) scale(.9)"/></svg>
+      <b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span>
+    </div>
+    <div class="right">
+      <div class="stat active" title="CPU">
+        <span class="lbl">CPU</span>
+        <svg width="34" height="14" id="barSpark"></svg>
+        <span id="barCpu">23%</span>
+      </div>
+      <div class="stat" title="Memory">
+        <span class="lbl">RAM</span><span id="barRam">61%</span>
+      </div>
+      <div class="stat" title="Network">
+        <div class="netstack"><span id="barUp">↑ 84 KB/s</span><span id="barDn">↓ 1.2 MB/s</span></div>
+      </div>
+      <div class="sysicons">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="#fff"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.2-1.3C13.3 1.4 10.8.4 8 .4S2.7 1.4.8 3.3L2 4.6c1.6-1.5 3.7-2.4 6-2.4zm0 3.4c1.4 0 2.6.5 3.6 1.4l1.2-1.3C11.5 4.5 9.8 3.8 8 3.8s-3.5.7-4.8 1.9L4.4 7C5.4 6.1 6.6 5.6 8 5.6zm0 3.3c-.6 0-1.2.2-1.6.6L8 11.2l1.6-1.7c-.4-.4-1-.6-1.6-.6z"/></svg>
+        <svg width="24" height="12" viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="#fff" stroke-opacity=".6"/><rect x="2" y="2" width="14" height="8" rx="1.5" fill="#fff"/><rect x="21.5" y="4" width="1.5" height="4" rx=".7" fill="#fff" fill-opacity=".6"/></svg>
+        <span>Fri Nov 21 &nbsp;9:41 AM</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- dropdown -->
+  <div class="pop">
+    <div class="pop-h"><span class="t">MacBook Pro</span><span class="s">M4 Pro · up 3d 4h</span></div>
+
+    <div class="card">
+      <div class="row">
+        <span class="name"><span class="dot" style="background:#4fa3ff"></span>CPU</span>
+        <span class="big" id="cpuBig">23%</span>
+      </div>
+      <svg class="spark" id="cpuSpark" viewBox="0 0 300 34" preserveAspectRatio="none"></svg>
+      <div class="cores" id="cores"></div>
+      <div class="row" style="margin-top:5px"><span class="sub">User 14% · System 9%</span><span class="sub">Load 2.41 · 54°C</span></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="name"><span class="dot" style="background:#c48bff"></span>Memory</span>
+        <span class="big"><span id="ramUsed">14.6</span> <span class="sub">/ 24 GB</span></span>
+      </div>
+      <div class="meter" id="ramMeter">
+        <span style="background:#c48bff;width:38%"></span>
+        <span style="background:#ff9f5a;width:15%"></span>
+        <span style="background:#7fd1a8;width:8%"></span>
+      </div>
+      <div class="legend"><em style="--c:#c48bff">App</em><em style="--c:#ff9f5a">Wired</em><em style="--c:#7fd1a8">Compressed</em><em style="--c:rgba(255,255,255,.3)">Free</em></div>
+      <div class="row" style="margin-top:5px"><span class="sub">Pressure: <span style="color:#7fd1a8">Normal</span></span><span class="sub">Swap 0.4 GB</span></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="name"><span class="dot" style="background:#5ee0c0"></span>Network <span class="sub" style="font-weight:400">· Wi‑Fi “Home”</span></span>
+        <span class="sub" style="text-align:right"><span style="color:#ff8a8a">↑</span> <span id="netUp">84 KB/s</span> &nbsp; <span style="color:#5ee0c0">↓</span> <span id="netDn">1.2 MB/s</span></span>
+      </div>
+      <svg class="spark" id="netSpark" viewBox="0 0 300 34" preserveAspectRatio="none"></svg>
+      <div class="row" style="margin-top:3px"><span class="sub">Today ↓ 3.8 GB · ↑ 412 MB</span><span class="sub">192.168.1.24</span></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="row"><span class="name"><span class="dot" style="background:#ffd166"></span>Disk</span><span class="sub">412 / 994 GB</span></div>
+        <div class="meter"><span style="background:#ffd166;width:41%"></span></div>
+        <div class="sub" style="margin-top:5px">R 12 MB/s · W 3 MB/s</div>
+      </div>
+      <div class="card">
+        <div class="row"><span class="name"><span class="dot" style="background:#7fd1a8"></span>Battery</span><span class="sub">78%</span></div>
+        <div class="meter"><span style="background:#7fd1a8;width:78%"></span></div>
+        <div class="sub" style="margin-top:5px">5h 12m left · 96% health</div>
+      </div>
+    </div>
+
+    <div class="sectlbl" style="margin-top:8px">Top processes</div>
+    <div class="procs" style="margin-top:0">
+      <div class="p"><span>Google Chrome</span><span>9.4% · 2.1 GB</span></div>
+      <div class="p"><span>Xcode</span><span>6.2% · 3.4 GB</span></div>
+      <div class="p"><span>Slack</span><span>2.8% · 640 MB</span></div>
+    </div>
+
+    <div class="foot">
+      <span>Open Activity Monitor</span>
+      <span>Settings…<span class="kbd">⌘,</span></span>
+      <span>Quit<span class="kbd">⌘Q</span></span>
+    </div>
+  </div>
+</div>
+
+<div class="opts-title">Menu bar display styles (user picks in Settings)</div>
+<div class="opts">
+  <div class="opt">
+    <div class="mini"><span><b style="opacity:.6;font-size:9px">CPU</b> 23%</span><span><b style="opacity:.6;font-size:9px">RAM</b> 61%</span><span>↓1.2M ↑84K</span></div>
+    <h4>Numbers (default)</h4><p>Most info at a glance. Takes the most menu bar space.</p>
+  </div>
+  <div class="opt">
+    <div class="mini">
+      <svg width="30" height="14"><polyline points="0,11 5,9 10,10 15,5 20,7 25,3 30,6" fill="none" stroke="#4fa3ff" stroke-width="1.6"/></svg>
+      <svg width="30" height="14"><rect x="0" y="4" width="30" height="6" rx="3" fill="rgba(255,255,255,.2)"/><rect x="0" y="4" width="18" height="6" rx="3" fill="#c48bff"/></svg>
+      <svg width="30" height="14"><polyline points="0,10 5,8 10,11 15,4 20,9 25,6 30,7" fill="none" stroke="#5ee0c0" stroke-width="1.6"/></svg>
+    </div>
+    <h4>Mini graphs</h4><p>Trends instead of numbers. Glanceable, compact.</p>
+  </div>
+  <div class="opt">
+    <div class="mini">
+      <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2.5"/><circle cx="8" cy="8" r="6" fill="none" stroke="#7fd1a8" stroke-width="2.5" stroke-dasharray="12 38" transform="rotate(-90 8 8)"/></svg>
+    </div>
+    <h4>Single icon</h4><p>One ring that turns amber/red under load. Minimal footprint.</p>
+  </div>
+</div>
+
+<script>
+  const N = 40;
+  const cpuHist = Array.from({length:N}, () => 15 + Math.random()*20);
+  const dnHist = Array.from({length:N}, () => 0.4 + Math.random()*1.4);
+  const upHist = Array.from({length:N}, () => 0.05 + Math.random()*0.15);
+  const coresEl = document.getElementById('cores');
+  for (let i = 0; i < 12; i++) { const b = document.createElement('i'); if (i >= 8) b.className = 'e'; coresEl.appendChild(b); }
+
+  function area(svg, data, max, color, w, h, fill = true) {
+    const step = w / (data.length - 1);
+    const pts = data.map((v, i) => `${(i*step).toFixed(1)},${(h - Math.min(v/max,1)*(h-2) - 1).toFixed(1)}`);
+    return (fill ? `<polygon points="0,${h} ${pts.join(' ')} ${w},${h}" fill="${color}" fill-opacity=".18"/>` : '') +
+           `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  }
+  const fmt = mb => mb >= 1 ? mb.toFixed(1) + ' MB/s' : Math.round(mb*1000) + ' KB/s';
+  let ram = 14.6;
+
+  function tick() {
+    const last = cpuHist[cpuHist.length-1];
+    cpuHist.push(Math.max(4, Math.min(92, last + (Math.random()-.5)*14 + (Math.random() < .08 ? 30 : 0))));
+    cpuHist.shift();
+    dnHist.push(Math.max(.02, dnHist[N-1] + (Math.random()-.5)*.8)); dnHist.shift();
+    upHist.push(Math.max(.01, upHist[N-1] + (Math.random()-.5)*.08)); upHist.shift();
+    ram = Math.max(12, Math.min(19, ram + (Math.random()-.5)*.3));
+
+    const cpu = Math.round(cpuHist[N-1]);
+    document.getElementById('cpuBig').textContent = cpu + '%';
+    document.getElementById('barCpu').textContent = cpu + '%';
+    document.getElementById('cpuSpark').innerHTML = area(null, cpuHist, 100, '#4fa3ff', 300, 34);
+    document.getElementById('barSpark').innerHTML = area(null, cpuHist.slice(-14), 100, '#ffffff', 34, 14, false);
+    [...coresEl.children].forEach((b, i) => {
+      const v = Math.max(3, Math.min(100, cpu * (i < 8 ? 1.1 : .6) + (Math.random()-.5)*40));
+      b.style.height = (v/100*18).toFixed(1) + 'px';
+    });
+
+    const pct = Math.round(ram/24*100);
+    document.getElementById('barRam').textContent = pct + '%';
+    document.getElementById('ramUsed').textContent = ram.toFixed(1);
+    document.getElementById('ramMeter').children[0].style.width = (pct - 23) + '%';
+
+    const dn = dnHist[N-1], up = upHist[N-1];
+    document.getElementById('netDn').textContent = fmt(dn);
+    document.getElementById('netUp').textContent = fmt(up);
+    document.getElementById('barDn').textContent = '↓ ' + fmt(dn);
+    document.getElementById('barUp').textContent = '↑ ' + fmt(up);
+    const maxN = Math.max(2, ...dnHist);
+    document.getElementById('netSpark').innerHTML =
+      area(null, dnHist, maxN, '#5ee0c0', 300, 34) + area(null, upHist.map(v => v*4), maxN, '#ff8a8a', 300, 34, false);
+  }
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>
