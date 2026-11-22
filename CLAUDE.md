@@ -8,7 +8,7 @@ Original HTML mockup: docs/mockup.html.
 - **Not on the Mac App Store for now** (Jerry, 2026-11-21). The app is deliberately unsandboxed so it can
   read chip temperature (private IOHID API) and IOKit disk stats. Going to the App Store means sandboxing,
   which loses temperature and the system-process list. Re-check with Jerry before changing this.
-- It's a monitor, so it must stay cheap: ~1% of one core idle. Expensive work (process scan, the `/bin/ps`
+- It's a monitor, so it must stay cheap: ~0.7% of one core idle, ~1.7% with the panel open (measured 2026-11-21, `scripts/measure.sh`). Don't add SwiftUI animations to the panel or SwiftUI rendering to the menu bar item; see README "Performance". Expensive work (process scan, the `/bin/ps`
   call) runs only while the panel is open, or while a CPU alert is building. Don't add always-on polling.
 - Three menu bar styles (Mini graphs default, Numbers, Single icon), all selectable in Settings.
 - Alerts never repeat more than once per 15 minutes per kind.

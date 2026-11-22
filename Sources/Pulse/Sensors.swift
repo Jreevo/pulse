@@ -140,6 +140,10 @@ final class NetworkSensor {
     private var last: (down: UInt64, up: UInt64, time: TimeInterval)?
     private let ignoredPrefixes = ["lo", "utun", "awdl", "llw", "bridge", "gif", "stf", "anpi", "ap", "ipsec", "vmenet"]
     private var lastInfoCheck: TimeInterval = 0
+    /// Interface index → whether it counts toward totals. Name lookups cost a syscall each, so cache them
+    /// and clear once a minute in case an index gets reused by a different interface.
+    private var countsIndex: [UInt16: Bool] = [:]
+    private var lastIndexReset: TimeInterval = 0
     private var cachedKind = "Offline"
     private var cachedIP = "—"
 
@@ -173,6 +177,9 @@ final class NetworkSensor {
         var buf = [UInt8](repeating: 0, count: len)
         guard sysctl(&mib, 6, &buf, &len, nil, 0) == 0 else { return (0, 0) }
 
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastIndexReset > 60 { lastIndexReset = now; countsIndex = [:] }
+
         var down: UInt64 = 0, up: UInt64 = 0
         buf.withUnsafeBytes { raw in
             var offset = 0
@@ -184,10 +191,20 @@ final class NetworkSensor {
                 guard Int32(hdr.ifm_type) == RTM_IFINFO2,
                       offset + MemoryLayout<if_msghdr2>.size <= len else { continue }
                 let msg = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
-                guard msg.ifm_flags & IFF_UP != 0, msg.ifm_flags & IFF_LOOPBACK == 0,
-                      if_indextoname(UInt32(msg.ifm_index), &nameBuf) != nil else { continue }
-                let name = String(cString: nameBuf)
-                if ignoredPrefixes.contains(where: { name.hasPrefix($0) }) { continue }
+                guard msg.ifm_flags & IFF_UP != 0, msg.ifm_flags & IFF_LOOPBACK == 0 else { continue }
+                let counts: Bool
+                if let cached = countsIndex[msg.ifm_index] {
+                    counts = cached
+                } else {
+                    if if_indextoname(UInt32(msg.ifm_index), &nameBuf) != nil {
+                        let name = String(cString: nameBuf)
+                        counts = !ignoredPrefixes.contains(where: { name.hasPrefix($0) })
+                    } else {
+                        counts = false
+                    }
+                    countsIndex[msg.ifm_index] = counts
+                }
+                guard counts else { continue }
                 down &+= msg.ifm_data.ifi_ibytes
                 up &+= msg.ifm_data.ifi_obytes
             }
@@ -235,16 +252,31 @@ struct DiskReading {
 
 final class DiskSensor {
     private var last: (read: UInt64, write: UInt64, time: TimeInterval)?
-    private var lastCapacityCheck: TimeInterval = -100
+    private var lastCapacityCheck: TimeInterval = -1000
+    private var lastPurgeableCheck: TimeInterval = -1000
     private var capacity: (Int64, Int64) = (0, 0)
+    /// Space macOS can free on demand (caches, purgeable files): Finder counts it as free.
+    private var purgeable: Int64 = 0
 
     func read() -> DiskReading {
         let now = ProcessInfo.processInfo.systemUptime
+        // The Finder-style "important usage" free space costs 8–26 ms (it sizes purgeable data), while
+        // the plain free space is ~free. Measure the purgeable gap every 5 minutes and apply it to the
+        // cheap value every 30 seconds.
         if now - lastCapacityCheck > 30 {
             lastCapacityCheck = now
-            let url = URL(fileURLWithPath: "/")
-            if let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
-                capacity = (Int64(v.volumeTotalCapacity ?? 0), v.volumeAvailableCapacityForImportantUsage ?? 0)
+            var url = URL(fileURLWithPath: "/")
+            url.removeAllCachedResourceValues()
+            let refreshPurgeable = now - lastPurgeableCheck > 300
+            var keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityKey]
+            if refreshPurgeable { keys.insert(.volumeAvailableCapacityForImportantUsageKey) }
+            if let v = try? url.resourceValues(forKeys: keys) {
+                let basic = Int64(v.volumeAvailableCapacity ?? 0)
+                if refreshPurgeable, let important = v.volumeAvailableCapacityForImportantUsage {
+                    lastPurgeableCheck = now
+                    purgeable = max(important - basic, 0)
+                }
+                capacity = (Int64(v.volumeTotalCapacity ?? 0), basic + purgeable)
             }
         }
         var r = DiskReading(total: capacity.0, available: capacity.1)
@@ -258,18 +290,31 @@ final class DiskSensor {
         return r
     }
 
+    /// Storage drivers, found once a minute instead of every tick (drives rarely come and go).
+    private var drivers: [io_object_t] = []
+    private var lastDriverScan: TimeInterval = -1000
+
+    deinit { drivers.forEach { IOObjectRelease($0) } }
+
     private func ioTotals() -> (UInt64, UInt64) {
-        var iter: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iter) == KERN_SUCCESS else { return (0, 0) }
-        defer { IOObjectRelease(iter) }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastDriverScan > 60 {
+            lastDriverScan = now
+            drivers.forEach { IOObjectRelease($0) }
+            drivers = []
+            var iter: io_iterator_t = 0
+            if IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iter) == KERN_SUCCESS {
+                while case let svc = IOIteratorNext(iter), svc != 0 { drivers.append(svc) }   // keep the +1 reference
+                IOObjectRelease(iter)
+            }
+        }
         var rd: UInt64 = 0, wr: UInt64 = 0
-        while case let svc = IOIteratorNext(iter), svc != 0 {
+        for svc in drivers {
             if let stats = IORegistryEntryCreateCFProperty(svc, "Statistics" as CFString, kCFAllocatorDefault, 0)?
                 .takeRetainedValue() as? [String: Any] {
                 rd &+= (stats["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0
                 wr &+= (stats["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0
             }
-            IOObjectRelease(svc)
         }
         return (rd, wr)
     }
@@ -338,10 +383,10 @@ final class TemperatureSensor {
     private var lastRead: TimeInterval = -100
     private var cached: Double?
 
-    /// Sampled at most every 5 seconds — temperature changes slowly.
-    func read() -> Double? {
+    /// Sampled at most every 5 seconds — temperature changes slowly. `force` skips the wait (panel just opened).
+    func read(force: Bool = false) -> Double? {
         let now = ProcessInfo.processInfo.systemUptime
-        if now - lastRead >= 5 {
+        if force || now - lastRead >= 5 {
             lastRead = now
             let t = pulse_cpu_temperature()
             cached = t > 0 ? t : nil
@@ -438,10 +483,9 @@ final class ProcessSensor {
                    cpuTime: cpuTime, memory: info.ri_phys_footprint, isSystem: false)
         }
 
-        // 2. macOS-owned processes: via /bin/ps (one ~50 ms call).
+        // 2. System-owned processes: via /bin/ps, asked only about those pids (~14 ms vs ~50 ms for all).
         if !unreadable.isEmpty {
-            let wanted = Set(unreadable)
-            for row in Self.runPS() where wanted.contains(row.pid) {
+            for row in Self.runPS(pids: unreadable) {
                 record(pid: row.pid, identity: row.path, path: { row.path },
                        cpuTime: UInt64(row.cpuSeconds * 1_000_000_000), memory: row.rssBytes, isSystem: true)
             }
@@ -453,17 +497,18 @@ final class ProcessSensor {
 
     private struct PSRow { var pid: pid_t; var rssBytes: UInt64; var cpuSeconds: Double; var path: String }
 
-    private static func runPS() -> [PSRow] {
+    private static func runPS(pids: [pid_t]) -> [PSRow] {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/ps")
-        task.arguments = ["-axo", "pid=,rss=,time=,comm="]
+        task.arguments = ["-o", "pid=,rss=,time=,comm=", "-p", pids.map(String.init).joined(separator: ",")]
         let pipe = Pipe()
         task.standardOutput = pipe
         task.standardError = FileHandle.nullDevice
         do { try task.run() } catch { return [] }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         task.waitUntilExit()
-        guard let text = String(data: data, encoding: .utf8) else { return [] }
+        // Native Swift string: String(data:encoding:) gives an NSString-backed one that's ~10× slower to split.
+        let text = String(decoding: data, as: UTF8.self)
 
         var rows: [PSRow] = []
         for line in text.split(separator: "\n") {

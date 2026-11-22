@@ -76,19 +76,19 @@ struct History {
 final class SystemMonitor: ObservableObject {
     static let historyLength = 60
 
-    @Published private(set) var cpu = CPUReading()
-    @Published private(set) var memory = MemoryReading()
-    @Published private(set) var network = NetworkReading()
-    @Published private(set) var disk = DiskReading()
-    @Published private(set) var battery = BatteryReading()
-    @Published private(set) var temperature: Double?
-    @Published private(set) var processes: [ProcessGroup] = []
-    @Published private(set) var cpuHistory = History(count: historyLength)
-    @Published private(set) var memHistory = History(count: historyLength)
-    @Published private(set) var downHistory = History(count: historyLength)
-    @Published private(set) var upHistory = History(count: historyLength)
-    @Published private(set) var todayDown: UInt64 = 0
-    @Published private(set) var todayUp: UInt64 = 0
+    private(set) var cpu = CPUReading()
+    private(set) var memory = MemoryReading()
+    private(set) var network = NetworkReading()
+    private(set) var disk = DiskReading()
+    private(set) var battery = BatteryReading()
+    private(set) var temperature: Double?
+    private(set) var processes: [ProcessGroup] = [] { willSet { objectWillChange.send() } }
+    private(set) var cpuHistory = History(count: historyLength)
+    private(set) var memHistory = History(count: historyLength)
+    private(set) var downHistory = History(count: historyLength)
+    private(set) var upHistory = History(count: historyLength)
+    private(set) var todayDown: UInt64 = 0
+    private(set) var todayUp: UInt64 = 0
 
     /// Process scanning is the most expensive sensor, so it only runs while the panel is open.
     var panelVisible = false {
@@ -96,6 +96,10 @@ final class SystemMonitor: ObservableObject {
             guard panelVisible != oldValue else { return }
             if panelVisible {
                 // First CPU% needs two samples; show the list ~0.5s after opening rather than waiting a full tick.
+                // Battery and temperature are only shown in the panel, so they pause while it's closed.
+                objectWillChange.send()
+                battery = batterySensor.read()
+                temperature = tempSensor.read(force: true)
                 processSensor.reset()
                 processSensor.sample { _ in }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshProcesses() }
@@ -149,13 +153,20 @@ final class SystemMonitor: ObservableObject {
         }
     }
 
+    // Properties aren't @Published: that would send ~13 change notifications per tick (one per field).
+    // A single notification up front lets any open view redraw once.
     private func sample() {
-        cpu = cpuSensor.read()
-        memory = memSensor.read()
-        network = netSensor.read()
-        disk = diskSensor.read()
-        battery = batterySensor.read()
-        temperature = tempSensor.read()
+        objectWillChange.send()
+        cpu = Prof.t("cpu") { cpuSensor.read() }
+        memory = Prof.t("mem") { memSensor.read() }
+        network = Prof.t("net") { netSensor.read() }
+        disk = Prof.t("disk") { diskSensor.read() }
+        if panelVisible {
+            battery = Prof.t("battery") { batterySensor.read() }
+        }
+        if panelVisible || Prefs.shared.tempAlert {
+            temperature = Prof.t("temp") { tempSensor.read() }
+        }
         refreshProcesses()
 
         cpuHistory.push(cpu.total)
@@ -169,7 +180,8 @@ final class SystemMonitor: ObservableObject {
         todayUp &+= network.upDelta
         if Date().timeIntervalSince(lastSave) > 30 { saveTotals() }
 
-        tick.send()
+        Prof.t("tick-subscribers") { tick.send() }
+        Prof.tick()
     }
 
     func saveTotals() {
@@ -183,6 +195,32 @@ final class SystemMonitor: ObservableObject {
     private static func todayKey() -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         return "\(c.year!)-\(c.month!)-\(c.day!)"
+    }
+}
+
+extension SystemMonitor {
+    /// What the menu bar shows, reduced to what each style actually draws (and rounded to what's visible)
+    /// so that ticks with no visible change compare equal and skip redrawing.
+    func menuBarContent(prefs: Prefs, isDark: Bool) -> MenuBarContent {
+        func r(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+        func rate(_ v: Double) -> Double { (v / 1000).rounded() * 1000 }
+        var c = MenuBarContent(
+            style: prefs.style, showCPU: prefs.showCPU, showRAM: prefs.showRAM, showNet: prefs.showNet,
+            cpu: r(cpu.total), cpuHistory: [], memory: r(memory.fraction), pressure: memory.pressure,
+            down: rate(network.downPerSec), up: rate(network.upPerSec), downHistory: [], upHistory: [],
+            isDark: isDark
+        )
+        switch prefs.style {
+        case .graphs:
+            c.cpuHistory = cpuHistory.values
+            c.downHistory = downHistory.values
+            c.upHistory = upHistory.values
+        case .ring:
+            c.memory = 0; c.down = 0; c.up = 0
+        case .numbers:
+            break
+        }
+        return c
     }
 }
 

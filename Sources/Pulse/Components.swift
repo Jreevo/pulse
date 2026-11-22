@@ -14,11 +14,11 @@ enum Palette {
 /// Overall health, used by the single-icon style and status dots.
 enum Health {
     case good, busy, strained
-    var color: Color {
+    var nsColor: NSColor {
         switch self {
-        case .good: .green
-        case .busy: .orange
-        case .strained: .red
+        case .good: .systemGreen
+        case .busy: .systemOrange
+        case .strained: .systemRed
         }
     }
 
@@ -87,21 +87,5 @@ struct SegmentedMeter: View {
         .frame(height: height)
         .background(Color.primary.opacity(0.12))
         .clipShape(Capsule())
-    }
-}
-
-struct Ring: View {
-    var fraction: Double
-    var color: Color
-    var track: Color
-    var lineWidth: CGFloat
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(track, lineWidth: lineWidth)
-            Circle().trim(from: 0, to: max(0.02, min(fraction, 1)))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
     }
 }

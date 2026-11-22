@@ -90,18 +90,19 @@ struct SettingsView: View {
     }
 
     private func preview(_ style: MenuBarStyle) -> some View {
-        MenuBarLabel(
-            style: style, showCPU: true, showRAM: true, showNet: true,
-            cpu: monitor.cpu.total, cpuHistory: monitor.cpuHistory.values,
-            memory: monitor.memory.fraction, pressure: monitor.memory.pressure,
-            down: monitor.network.downPerSec, up: monitor.network.upPerSec,
-            downHistory: monitor.downHistory.values, upHistory: monitor.upHistory.values,
-            isDark: true
-        )
-        .foregroundStyle(.white)
-        .padding(.horizontal, 6)
-        .background(Color(white: 0.18), in: RoundedRectangle(cornerRadius: 5))
-        .colorScheme(.dark)
+        var content = monitor.menuBarContent(prefs: prefs, isDark: true)
+        content.style = style
+        content.showCPU = true; content.showRAM = true; content.showNet = true
+        if style == .graphs {
+            content.cpuHistory = monitor.cpuHistory.values
+            content.downHistory = monitor.downHistory.values
+            content.upHistory = monitor.upHistory.values
+        }
+        return Image(nsImage: MenuBarRenderer.image(content))
+            .renderingMode(style == .numbers ? .template : .original)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .background(Color(white: 0.18), in: RoundedRectangle(cornerRadius: 5))
     }
 
     private func setLaunchAtLogin(_ on: Bool) {

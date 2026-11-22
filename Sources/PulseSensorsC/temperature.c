@@ -16,8 +16,10 @@ extern double IOHIDEventGetFloatValue(HIDEvent, int32_t);
 #define kTemperatureField (15 << 16)
 
 static HIDClient sClient = NULL;
-static CFArrayRef sServices = NULL;
+static CFMutableArrayRef sDieSensors = NULL;   // only the "PMU tdie*" services, found once
 
+// Finding the die sensors means asking ~100 HID services for their name, which is the expensive
+// part. Do it once and keep just the matching services; reads then touch only those.
 static void setup(void) {
     if (sClient) return;
     sClient = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
@@ -31,22 +33,38 @@ static void setup(void) {
         &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     IOHIDEventSystemClientSetMatching(sClient, match);
     CFRelease(match); CFRelease(p); CFRelease(u);
-    sServices = IOHIDEventSystemClientCopyServices(sClient);
+
+    sDieSensors = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    CFArrayRef services = IOHIDEventSystemClientCopyServices(sClient);
+    if (!services) return;
+    CFIndex count = CFArrayGetCount(services);
+    for (CFIndex i = 0; i < count; i++) {
+        HIDService svc = CFArrayGetValueAtIndex(services, i);
+        CFStringRef name = IOHIDServiceClientCopyProperty(svc, CFSTR("Product"));
+        if (!name) continue;
+        if (CFStringFind(name, CFSTR("tdie"), 0).location != kCFNotFound) {
+            CFArrayAppendValue(sDieSensors, svc);
+        }
+        CFRelease(name);
+    }
+    CFRelease(services);
 }
+
+// Each sensor read is an IPC round trip (~0.7 ms) and an M-series chip exposes dozens of die sensors
+// (42 on an M5 Max) that all sit within ~2°C of each other. Averaging an evenly spaced sample of a few
+// tracks the full average to well under a degree for a fraction of the cost.
+#define kSampleCount 6
 
 double pulse_cpu_temperature(void) {
     setup();
-    if (!sServices) return -1;
+    if (!sDieSensors) return -1;
+    CFIndex count = CFArrayGetCount(sDieSensors);
+    if (count == 0) return -1;
+    CFIndex samples = count < kSampleCount ? count : kSampleCount;
     double sum = 0; int n = 0;
-    CFIndex count = CFArrayGetCount(sServices);
-    for (CFIndex i = 0; i < count; i++) {
-        HIDService svc = CFArrayGetValueAtIndex(sServices, i);
-        CFStringRef name = IOHIDServiceClientCopyProperty(svc, CFSTR("Product"));
-        if (!name) continue;
-        Boolean isDie = CFStringFind(name, CFSTR("tdie"), 0).location != kCFNotFound;
-        CFRelease(name);
-        if (!isDie) continue;
-        HIDEvent ev = IOHIDServiceClientCopyEvent(svc, kTemperatureEventType, 0, 0);
+    for (CFIndex k = 0; k < samples; k++) {
+        CFIndex i = k * count / samples;
+        HIDEvent ev = IOHIDServiceClientCopyEvent(CFArrayGetValueAtIndex(sDieSensors, i), kTemperatureEventType, 0, 0);
         if (!ev) continue;
         double t = IOHIDEventGetFloatValue(ev, kTemperatureField);
         CFRelease(ev);

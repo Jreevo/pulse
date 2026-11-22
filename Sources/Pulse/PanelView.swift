@@ -315,7 +315,6 @@ private struct CoreBars: View {
                 }
             }
         }
-        .animation(.easeOut(duration: 0.4), value: loads)
         .help("One bar per CPU core")
     }
 }

@@ -15,7 +15,7 @@ enum PulseMain {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     private let monitor = SystemMonitor()
     private lazy var alerts = AlertManager(monitor: monitor)
     private let prefs = Prefs.shared
@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
+    private var lastContent: MenuBarContent?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -33,21 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.imagePosition = .imageOnly
         }
 
-        let actions = PanelActions(
-            openActivityMonitor: { [weak self] in self?.openActivityMonitor() },
-            openSettings: { [weak self] in self?.openSettings() },
-            quit: { NSApp.terminate(nil) }
-        )
-        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, actions: actions))
-        hosting.sizingOptions = .preferredContentSize
-        popover.contentViewController = hosting
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
 
         monitor.tick.sink { [weak self] in
-            self?.renderStatusItem()
-            self?.alerts.evaluate()
+            Prof.t("render") { self?.renderStatusItem() }
+            Prof.t("alerts") { self?.alerts.evaluate() }
         }.store(in: &cancellables)
         prefs.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { self?.renderStatusItem() }
@@ -91,21 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func renderStatusItem() {
         guard let button = statusItem.button else { return }
         let isDark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let label = MenuBarLabel(
-            style: prefs.style, showCPU: prefs.showCPU, showRAM: prefs.showRAM, showNet: prefs.showNet,
-            cpu: monitor.cpu.total, cpuHistory: monitor.cpuHistory.values,
-            memory: monitor.memory.fraction, pressure: monitor.memory.pressure,
-            down: monitor.network.downPerSec, up: monitor.network.upPerSec,
-            downHistory: monitor.downHistory.values, upHistory: monitor.upHistory.values,
-            isDark: isDark
-        )
-        let renderer = ImageRenderer(content: label)
-        let scale = button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        renderer.scale = scale
-        guard let cg = renderer.cgImage else { return }
-        let image = NSImage(cgImage: cg, size: NSSize(width: CGFloat(cg.width) / scale, height: CGFloat(cg.height) / scale))
-        image.isTemplate = prefs.style == .numbers
-        button.image = image
+        let content = monitor.menuBarContent(prefs: prefs, isDark: isDark)
+        if content == lastContent { return }   // nothing visible changed
+        lastContent = content
+        button.image = MenuBarRenderer.image(content)
 
         let m = monitor.memory
         button.toolTip = "CPU \(Fmt.pct(monitor.cpu.total)) · Memory \(Fmt.gb(m.used)) of \(Fmt.gb(m.total)) GB · ↓ \(Fmt.rate(monitor.network.downPerSec)) ↑ \(Fmt.rate(monitor.network.upPerSec))"
@@ -126,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.performClose(nil)
         } else {
             monitor.panelVisible = true
+            // The panel is built on open and dropped on close, so a hidden panel never redraws in the background.
+            popover.contentViewController = makePanel()
             NSApp.activate()
             // Size to the content up front; otherwise the first open uses a default 320×320 frame.
             if let view = popover.contentViewController?.view {
@@ -139,6 +123,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         monitor.panelVisible = false
+        popover.contentViewController = nil
+    }
+
+    private func makePanel() -> NSViewController {
+        let actions = PanelActions(
+            openActivityMonitor: { [weak self] in self?.openActivityMonitor() },
+            openSettings: { [weak self] in self?.openSettings() },
+            quit: { NSApp.terminate(nil) }
+        )
+        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, actions: actions))
+        hosting.sizingOptions = .preferredContentSize
+        return hosting
     }
 
     private func showContextMenu() {
@@ -176,10 +172,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             window.title = "Pulse Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.center()
             settingsWindow = window
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Drop the Settings window when closed; its live previews would otherwise keep redrawing unseen.
+    func windowWillClose(_ notification: Notification) {
+        if (notification.object as? NSWindow) === settingsWindow {
+            DispatchQueue.main.async { self.settingsWindow = nil }
+        }
     }
 }
