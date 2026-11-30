@@ -33,3 +33,7 @@ Requires macOS 14+ and Xcode (Swift 5.10+). Swift Package, no Xcode project.
   die temperature (~0.7 ms per sensor; 6 of 42 sampled, only while the panel is open or the temp alert is on),
   `/bin/ps` (asked only about system pids), SwiftUI animations in the panel (redraw at display refresh rate).
 - Test hooks: `open build/Pulse.app --args --open-panel` / `--open-settings`.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Made by [Vanta Omega](https://vantaomega.com).
