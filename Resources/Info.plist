@@ -13,6 +13,6 @@
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-    <key>NSHumanReadableCopyright</key><string>© 2026 VantaOmega LLC</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 Vanta Omega LLC</string>
 </dict>
 </plist>

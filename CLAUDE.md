@@ -1,7 +1,7 @@
 # Pulse: menu bar system monitor
 
 macOS menu bar app showing CPU, memory, network, disk, battery, temperature and top apps,
-with alerts. Built 2026-11-21 (VantaOmega LLC). Code map and implementation notes: README.md.
+with alerts. Built 2026-11-21 (Vanta Omega LLC). Code map and implementation notes: README.md.
 Original HTML mockup: docs/mockup.html.
 
 ## Product rules
