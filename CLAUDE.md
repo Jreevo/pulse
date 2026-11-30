@@ -19,7 +19,8 @@ Original HTML mockup: docs/mockup.html.
 ## Build and run
 - Swift Package, no Xcode project. `scripts/build-app.sh` builds `build/Pulse.app`;
   `scripts/build-app.sh --install` copies it to /Applications and relaunches. `build/` is git-ignored.
-- Bundle id `com.cernvo.pulse`, ad-hoc signed (local use only). Sharing it needs Developer ID + notarization.
+- Bundle id `com.cernvo.pulse`. `build-app.sh` ad-hoc signs (local use only); `scripts/release.sh` builds universal,
+  signs with Developer ID, notarizes and publishes the GitHub release download.
 - Test hooks: `open build/Pulse.app --args --open-panel` (panel stays open for screenshots) or `--open-settings`.
 - Jerry's Mac has 3 displays. The menu bar panel opens on the built-in display (`screencapture -D 2`), and
   Settings centers on the main monitor (`-D 1`). Capture a single window with `screencapture -l <windowID>`.

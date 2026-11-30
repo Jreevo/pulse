@@ -11,6 +11,14 @@ scripts/build-app.sh --install  # also copies to /Applications and launches it
 
 Requires macOS 14+ and Xcode (Swift 5.10+). Swift Package, no Xcode project.
 
+## Release (signed + notarized download)
+
+```sh
+NOTARY_PROFILE=<profile> scripts/release.sh --publish
+```
+
+Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, notarizes and staples it, and attaches the zip to a GitHub release. See the header of `scripts/release.sh` for the credentials it needs.
+
 ## Layout
 
 - `Sources/Pulse/Sensors.swift` — CPU (host_processor_info), memory (host_statistics64), network (NET_RT_IFLIST2 64-bit counters), disk (IOBlockStorageDriver stats), battery (IOPowerSources + AppleSmartBattery), processes (proc_pid_rusage, grouped by .app bundle)

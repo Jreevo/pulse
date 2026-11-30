@@ -3,11 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
+# UNIVERSAL=1 builds for Apple silicon and Intel (release downloads do this).
+ARCH_FLAGS=()
+if [ "${UNIVERSAL:-0}" = 1 ]; then ARCH_FLAGS=(--arch arm64 --arch x86_64); fi
+swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
 APP=build/Pulse.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --show-bin-path)/Pulse" "$APP/Contents/MacOS/Pulse"
+cp "$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/Pulse" "$APP/Contents/MacOS/Pulse"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 if [ ! -f build/AppIcon.icns ]; then
@@ -16,8 +19,14 @@ if [ ! -f build/AppIcon.icns ]; then
 fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
-# Ad-hoc signature: fine for running on this Mac. Sharing with others needs a Developer ID + notarization.
-codesign --force --sign - "$APP"
+# Ad-hoc signature by default: fine for running on this Mac. SIGN_IDENTITY="Developer ID Application"
+# signs for distribution (scripts/release.sh sets it and then notarizes).
+IDENTITY="${SIGN_IDENTITY:--}"
+if [ "$IDENTITY" = "-" ]; then
+  codesign --force --sign - "$APP"
+else
+  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+fi
 echo "Built $APP"
 
 if [ "${1:-}" = "--install" ]; then
