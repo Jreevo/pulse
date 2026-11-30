@@ -12,7 +12,7 @@ export SIGN_IDENTITY="${SIGN_IDENTITY:-Developer ID Application}"
 UNIVERSAL=1 scripts/build-app.sh
 APP=build/Pulse.app
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
-ZIP=build/Pulse-$VERSION.zip
+ZIP=build/Pulse.zip   # one stable name, so releases/latest/download/Pulse.zip always works
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then
   AUTH=(--keychain-profile "$NOTARY_PROFILE")

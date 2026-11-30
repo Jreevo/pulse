@@ -2,6 +2,10 @@
 
 A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps.
 
+## Download
+
+**[Download Pulse for Mac](https://github.com/Jreevo/pulse/releases/latest/download/Pulse.zip)** (signed and notarized, Apple silicon and Intel, macOS 14 or later). Unzip it, move Pulse.app to Applications, and open it.
+
 ## Build & install
 
 ```sh
