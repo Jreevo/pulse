@@ -20,12 +20,14 @@ fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Ad-hoc signature by default: fine for running on this Mac. SIGN_IDENTITY="Developer ID Application"
-# signs for distribution (scripts/release.sh sets it and then notarizes).
+# signs for distribution (scripts/release.sh sets it and then notarizes). SIGN_KEYCHAIN limits the
+# identity lookup to one keychain.
 IDENTITY="${SIGN_IDENTITY:--}"
 if [ "$IDENTITY" = "-" ]; then
   codesign --force --sign - "$APP"
 else
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --timestamp ${SIGN_KEYCHAIN:+--keychain "$SIGN_KEYCHAIN"} \
+    --sign "$IDENTITY" "$APP"
 fi
 echo "Built $APP"
 
