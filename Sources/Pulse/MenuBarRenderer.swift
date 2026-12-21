@@ -70,7 +70,7 @@ enum MenuBarRenderer {
             let upValue = text(Fmt.compactRate(c.up), font, ink)
             let downValue = text(Fmt.compactRate(c.down), font, ink)
             let arrowW = ceil(max(upArrow.size().width, downArrow.size().width))
-            let widestValue = ["999K", "9.9M", "99M", "9.9G"]
+            let widestValue = ["999K", "9.9M", "999M", "9.9G"]
                 .map { text($0, font, ink).size().width }.max() ?? 0
             let valueW = ceil(max(widestValue, upValue.size().width, downValue.size().width))
             let gap: CGFloat = 3
