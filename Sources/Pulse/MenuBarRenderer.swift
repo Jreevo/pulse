@@ -63,16 +63,27 @@ enum MenuBarRenderer {
         if c.showCPU { out.append(tagged("CPU", Fmt.pct(c.cpu), ink: ink)) }
         if c.showRAM { out.append(tagged("RAM", Fmt.pct(c.memory), ink: ink)) }
         if c.showNet {
+            // Arrows sit in a fixed left column and values right-align in a fixed-width column, so
+            // neither the arrows nor the item's width move as the digits change.
             let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium)
-            let upLine = text("↑ " + Fmt.compactRate(c.up), font, ink)
-            let downLine = text("↓ " + Fmt.compactRate(c.down), font, ink)
-            let w = max(38, ceil(max(upLine.size().width, downLine.size().width)))
-            let lineH = upLine.size().height
+            let upArrow = text("↑", font, ink), downArrow = text("↓", font, ink)
+            let upValue = text(Fmt.compactRate(c.up), font, ink)
+            let downValue = text(Fmt.compactRate(c.down), font, ink)
+            let arrowW = ceil(max(upArrow.size().width, downArrow.size().width))
+            let widestValue = ["999K", "9.9M", "999M", "9.9G"]
+                .map { text($0, font, ink).size().width }.max() ?? 0
+            let valueW = ceil(max(widestValue, upValue.size().width, downValue.size().width))
+            let gap: CGFloat = 3
+            let w = arrowW + gap + valueW
+            let lineH = upValue.size().height
             let total = lineH * 2 - 1
             out.append(Element(width: w) { x in
                 let bottom = (height - total) / 2
-                downLine.draw(at: NSPoint(x: x + w - downLine.size().width, y: bottom))
-                upLine.draw(at: NSPoint(x: x + w - upLine.size().width, y: bottom + lineH - 1))
+                let top = bottom + lineH - 1
+                downArrow.draw(at: NSPoint(x: x, y: bottom))
+                upArrow.draw(at: NSPoint(x: x, y: top))
+                downValue.draw(at: NSPoint(x: x + w - downValue.size().width, y: bottom))
+                upValue.draw(at: NSPoint(x: x + w - upValue.size().width, y: top))
             })
         }
         if out.isEmpty {
