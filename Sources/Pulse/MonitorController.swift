@@ -7,7 +7,8 @@ final class MonitorController: NSObject, ObservableObject {
     @Published private(set) var message: String?
     /// True while macOS is still rearranging screens; a second change then would be ignored.
     @Published private(set) var busy = false
-    @Published private(set) var canMoveWindows = WindowMover.isAllowed
+    /// Apps with windows on external monitors that Pulse isn't allowed to move.
+    @Published private(set) var appsToAllow: [String] = []
     /// Monitors that didn't come back when asked, e.g. unplugged ones. macOS can't tell which, so the user decides.
     @Published private(set) var missing = Set<String>()
 
@@ -54,8 +55,16 @@ final class MonitorController: NSObject, ObservableObject {
         if now != monitors { monitors = now }
         let stillMissing = missing.filter { id in now.contains { $0.id == id && !$0.isOn } }
         if stillMissing != missing { missing = stillMissing }
-        let allowed = WindowMover.isAllowed
-        if allowed != canMoveWindows { canMoveWindows = allowed }
+        if panelOpen { checkPermission() }
+    }
+
+    private func checkPermission() {
+        let names = needingPermission().compactMap(\.localizedName).sorted()
+        if names != appsToAllow { appsToAllow = names }
+    }
+
+    private func needingPermission() -> [NSRunningApplication] {
+        WindowMover.appsNeedingPermission(on: monitors.filter(\.isOn).map(\.display))
     }
 
     func panelOpened() {
@@ -76,7 +85,11 @@ final class MonitorController: NSObject, ObservableObject {
     func set(_ monitor: ExternalMonitor, on: Bool) { on ? turnOn([monitor]) : turnOff([monitor]) }
     func turnAllOn() { turnOn(monitors.filter { !$0.isOn }) }
     func turnAllOff() { turnOff(monitors.filter(\.isOn)) }
-    func allowMovingWindows() { WindowMover.requestPermission() }
+    func allowMovingWindows() {
+        let apps = needingPermission()
+        // After the click is handled: the instructions block until they're answered.
+        DispatchQueue.main.async { WindowMover.requestPermission(for: apps) }
+    }
 
     /// For a monitor that was unplugged while off.
     func forget(_ monitor: ExternalMonitor) {

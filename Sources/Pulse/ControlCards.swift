@@ -97,9 +97,9 @@ struct MonitorsCard: View {
                 } else if controller.monitors.contains(where: { !$0.isOn }) {
                     Note("Quitting Pulse turns monitors back on.")
                 }
-                if !controller.canMoveWindows {
+                if !controller.appsToAllow.isEmpty {
                     HStack(alignment: .firstTextBaseline) {
-                        Note("Pulse can move windows off a monitor you turn off.")
+                        Note("Turning a monitor off won't resize windows of \(controller.appsToAllow.formatted(.list(type: .and))) until you allow it.")
                         Spacer()
                         Button("Allow…", action: controller.allowMovingWindows).controlSize(.mini)
                     }
