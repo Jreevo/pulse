@@ -55,20 +55,33 @@ static void setup(void) {
 // tracks the full average to well under a degree for a fraction of the cost.
 #define kSampleCount 6
 
-double pulse_cpu_temperature(void) {
+// Returns how many sensors answered; `samples` receives how many were asked.
+static int sample(double *sum, double *hottest, CFIndex *samples) {
     setup();
-    if (!sDieSensors) return -1;
+    *sum = 0; *hottest = -1; *samples = 0;
+    if (!sDieSensors) return 0;
     CFIndex count = CFArrayGetCount(sDieSensors);
-    if (count == 0) return -1;
-    CFIndex samples = count < kSampleCount ? count : kSampleCount;
-    double sum = 0; int n = 0;
-    for (CFIndex k = 0; k < samples; k++) {
-        CFIndex i = k * count / samples;
+    *samples = count < kSampleCount ? count : kSampleCount;
+    int n = 0;
+    for (CFIndex k = 0; k < *samples; k++) {
+        CFIndex i = k * count / *samples;
         HIDEvent ev = IOHIDServiceClientCopyEvent(CFArrayGetValueAtIndex(sDieSensors, i), kTemperatureEventType, 0, 0);
         if (!ev) continue;
         double t = IOHIDEventGetFloatValue(ev, kTemperatureField);
         CFRelease(ev);
-        if (t > 0 && t < 130) { sum += t; n++; }
+        if (t > 0 && t < 130) { *sum += t; n++; if (t > *hottest) *hottest = t; }
     }
+    return n;
+}
+
+double pulse_cpu_temperature(void) {
+    double sum, hottest; CFIndex samples;
+    int n = sample(&sum, &hottest, &samples);
     return n > 0 ? sum / n : -1;
+}
+
+double pulse_cpu_temperature_hottest(void) {
+    double sum, hottest; CFIndex samples;
+    int n = sample(&sum, &hottest, &samples);
+    return n > 0 && n * 2 >= samples ? hottest : -1;
 }

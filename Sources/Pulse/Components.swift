@@ -9,6 +9,9 @@ enum Palette {
     static let up = Color.pink
     static let disk = Color.orange
     static let battery = Color.green
+    static let fans = Color.cyan
+    static let monitors = Color.indigo
+    static let computers = Color.mint
 }
 
 /// Overall health, used by the single-icon style and status dots.

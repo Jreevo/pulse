@@ -9,9 +9,22 @@ struct PanelActions {
 struct PanelView: View {
     @ObservedObject var monitor: SystemMonitor
     @ObservedObject var prefs = Prefs.shared
+    let monitors: MonitorController
+    let fans: FanController
+    let computers: RemoteComputers
     let actions: PanelActions
+    /// Set when the panel is too tall for the screen it opens on.
+    var scrollHeight: CGFloat?
 
     var body: some View {
+        if let scrollHeight {
+            ScrollView { content }.frame(width: 340, height: scrollHeight)
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             cpuCard
@@ -21,6 +34,9 @@ struct PanelView: View {
                 diskCard
                 if monitor.battery.present { batteryCard }
             }
+            ComputersCard(computers: computers)
+            FansCard(fans: fans)
+            MonitorsCard(controller: monitors)
             processes
             footer
         }
@@ -251,7 +267,7 @@ struct PanelView: View {
 
 // MARK: - Small building blocks
 
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 6) { content }
@@ -262,7 +278,7 @@ private struct Card<Content: View>: View {
     }
 }
 
-private struct Title: View {
+struct Title: View {
     let text: String, color: Color
     init(_ text: String, color: Color) { self.text = text; self.color = color }
     var body: some View {
@@ -279,7 +295,7 @@ private struct Big: View {
     var body: some View { Text(text).font(.system(size: 15, weight: .semibold).monospacedDigit()) }
 }
 
-private struct Sub: View {
+struct Sub: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -319,7 +335,7 @@ private struct CoreBars: View {
     }
 }
 
-private struct FooterButton: View {
+struct FooterButton: View {
     let title: String, shortcut: String?, action: () -> Void
     @State private var hover = false
     init(_ title: String, shortcut: String? = nil, action: @escaping () -> Void) {

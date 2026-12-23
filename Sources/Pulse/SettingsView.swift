@@ -4,7 +4,12 @@ import ServiceManagement
 struct SettingsView: View {
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var monitor: SystemMonitor
+    @ObservedObject var fans: FanController
+    @ObservedObject var computers: RemoteComputers
+    @State private var newComputer = ""
     var sendTestAlert: () -> Void
+    /// Set when the window would be taller than the screen; the form then scrolls.
+    var scrollHeight: CGFloat?
 
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -75,18 +80,54 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section {
+                ForEach(computers.known) { computer in
+                    HStack {
+                        Toggle(isOn: Binding(get: { computers.isShown(computer) }, set: { computers.setShown(computer, $0) })) {
+                            Text(computer.name)
+                            Text(computer.detail)
+                        }
+                        if computer.source == .added {
+                            Button("Remove") { computers.remove(computer) }.accessibilityLabel("Remove \(computer.name)")
+                        }
+                    }
+                }
+                HStack {
+                    TextField("Add a computer", text: $newComputer, prompt: Text("name@computer"))
+                        .onSubmit(addComputer)
+                    Button("Add", action: addComputer).disabled(RemoteComputer.validTarget(newComputer) == nil)
+                }
+            } header: {
+                Text("Other computers")
+            } footer: {
+                Text("Shows their CPU, memory and disk while the panel is open. Each needs Remote Login turned on (System Settings > General > Sharing) and this Mac's SSH key.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("General") {
                 Toggle("Open Pulse at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, on in setLaunchAtLogin(on) }
                 if let loginError {
                     Text(loginError).font(.caption).foregroundStyle(.red)
                 }
+                if fans.helperRemovable {
+                    LabeledContent("Fan control helper") {
+                        Button("Remove…") { fans.removeHelper() }.disabled(fans.busy)
+                    }
+                    if let error = fans.removalError {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                }
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 440, height: scrollHeight)
+        .fixedSize(horizontal: false, vertical: scrollHeight == nil)
+    }
+
+    private func addComputer() {
+        if computers.add(newComputer) { newComputer = "" }
     }
 
     private func preview(_ style: MenuBarStyle) -> some View {
