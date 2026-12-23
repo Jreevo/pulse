@@ -1,6 +1,6 @@
 # Pulse
 
-A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps.
+A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps. It can also switch external monitors off and on, control the fans, and show the usage of your other computers.
 
 ## Download
 
@@ -30,7 +30,34 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - `Sources/Pulse/Monitor.swift` — sampling loop, history, prefs, formatting
 - `Sources/Pulse/Alerts.swift` — sustained CPU / memory pressure / low disk / temperature notifications, 15 min cooldown
 - `Sources/Pulse/MenuBarRenderer.swift` — the three menu bar styles, drawn directly with AppKit into a drawing-handler NSImage (no SwiftUI/ImageRenderer: that path cost most of the idle CPU)
+- `Sources/Pulse/MonitorController.swift`, `MonitorSwitcher.swift`, `DisplayController.swift`, `WindowMover.swift` — external monitor switches (see "External monitors")
+- `Sources/Pulse/FanController.swift`, `FanHelperInstaller.swift` — fan modes, and installing/removing the root helper (see "Fans")
+- `Sources/PulseFanCore/` — fan engine with the safety rules (unit tested against fake hardware), SMC access, app/helper protocol
+- `Sources/PulseFanHelper/` — the root helper; `Sources/PulseSensorsC/smc.c` — SMC reads and writes
+- `Sources/Pulse/RemoteComputers.swift`, `RemoteUsage.swift` — other computers' usage (see "Other computers")
+- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors and Other computers cards
 - `Sources/Pulse/PanelView.swift`, `SettingsView.swift`, `App.swift` — UI and NSStatusItem/NSPopover shell
+
+## External monitors
+
+- Uses SkyLight's private `SLSConfigureDisplayEnabled`; macOS has no public API. A macOS update could break it.
+- One display at a time, each confirmed against the online list: given several at once, macOS reports success but only applies the first.
+- A monitor that's off is recorded in `offMonitors` (UserDefaults) before switching, so a crash can't lose it. Records are only dropped after 10 quiet seconds, because a display briefly reports itself online while going off. Quitting (including SIGTERM and logout) turns monitors back on, and launching after a crash does too.
+- macOS moves windows off a disconnected display but keeps their size, so `WindowMover` fits them to a remaining screen and puts them back later. Needs the Accessibility permission. Local builds are ad-hoc signed, so each rebuild can invalidate that permission: remove Pulse from the list and add it again.
+
+## Fans
+
+- Reading speeds works for anyone; changing them needs root. The first change installs `/Library/PrivilegedHelperTools/com.cernvo.pulse.fanhelper` and its LaunchDaemon after a password prompt. Settings has a Remove button. Raise `FanHelper.version` whenever the helper changes.
+- Control is limited to Macs with `F0md` and no `Ftst` key (M5 generation; tested on an M5 Max). Others need an unlock that fights macOS's thermal manager, so they show speeds only.
+- The helper lets go of the fans when Pulse quits or crashes, another user takes the screen, a sensor or fan stops responding, or another app keeps changing them. At 95°C, or when macOS reports serious thermal pressure, it runs them at full speed until the chip is below 85°C. If the helper itself crashes, launchd restarts it and it releases the fans listed in `/var/run/com.cernvo.pulse.fanhelper.holding`.
+- The helper accepts only the user at the screen. Developer-signed builds also check each other's signature; ad-hoc builds have no identity to check, so any program that user runs could set a fan speed (never below the fan's own minimum).
+
+## Other computers
+
+- Shows CPU, memory and free disk for other Macs and Linux computers. Nothing is installed on them: while the panel is open, one `ssh` process per computer runs a small shell script that prints a line every 3 seconds. Closing the panel ends it on both sides within seconds.
+- This account's Tailscale computers appear by themselves (`tailscale status --json`); if `~/.ssh/config` has an entry of the same name, only its user name, key and port are used; the address always comes from Tailscale. Computers found on the local network (Bonjour, only while Settings is open) or typed in are opt-in, so Pulse never tries to sign in to strangers' computers.
+- Each computer needs Remote Login and this Mac's SSH key. Pulse never asks for a password. New host keys are remembered, changed ones refused.
+- Memory is counted like this Mac's (app + wired + compressed, without cached files), so it reads lower than `top`.
 
 ## Notes
 

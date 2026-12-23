@@ -19,6 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let monitor = SystemMonitor()
     private lazy var alerts = AlertManager(monitor: monitor)
     private let prefs = Prefs.shared
+    private let monitors = MonitorController()
+    private let fans = FanController()
+    private let computers = RemoteComputers()
+    private var termination: DispatchSourceSignal?
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
@@ -41,13 +45,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         monitor.tick.sink { [weak self] in
             Prof.t("render") { self?.renderStatusItem() }
             Prof.t("alerts") { self?.alerts.evaluate() }
+            if self?.monitor.panelVisible == true {
+                Prof.t("fans") { self?.fans.refresh() }
+                self?.keepPanelOnScreen()
+            }
         }.store(in: &cancellables)
         prefs.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { self?.renderStatusItem() }
         }.store(in: &cancellables)
 
+        monitors.willTurnOff = { [weak self] ids in self?.closePanel(ifOn: ids) }
+
         _ = alerts
         renderStatusItem()
+        quitNormallyWhenTerminated()
         enableLaunchAtLoginOnFirstRun()
 
         // Test hooks: `open Pulse.app --args --open-panel` / `--open-settings`.
@@ -73,6 +84,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             NSLog("Pulse: couldn't enable open at login: %@", error.localizedDescription)
         }
         NSLog("Pulse: login item status = %d", SMAppService.mainApp.status.rawValue)
+    }
+
+    /// `kill` and system shutdown should quit normally too, so monitors come back on.
+    private func quitNormallyWhenTerminated() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        // Via the run loop: terminating inside this block would stall the main queue,
+        // which the delayed quit needs in order to finish.
+        source.setEventHandler { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
+        source.resume()
+        termination = source
+    }
+
+    /// Never leave a monitor dark. Fans need nothing here: the helper releases them when Pulse goes away.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        computers.panelClosed()
+        let waiting = monitors.restoreBeforeQuitting { NSApp.reply(toApplicationShouldTerminate: true) }
+        return waiting ? .terminateLater : .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -108,6 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             popover.performClose(nil)
         } else {
             monitor.panelVisible = true
+            monitors.panelOpened()
+            fans.panelOpened()
+            computers.panelOpened()
             // The panel is built on open and dropped on close, so a hidden panel never redraws in the background.
             popover.contentViewController = makePanel()
             NSApp.activate()
@@ -116,23 +148,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 view.layoutSubtreeIfNeeded()
                 popover.contentSize = view.fittingSize
             }
+            panelScrolls = false
+            keepPanelOnScreen()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            guard popover.isShown else { return panelClosed() }   // can fail while screens are changing
             popover.contentViewController?.view.window?.makeKey()
         }
     }
 
-    func popoverDidClose(_ notification: Notification) {
+    private func closePanel(ifOn displays: [UInt32]) {
+        let number = popover.contentViewController?.view.window?.screen?
+            .deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        if popover.isShown, let number, displays.contains(number.uint32Value) { popover.close() }
+    }
+
+    func popoverDidClose(_ notification: Notification) { panelClosed() }
+
+    private func panelClosed() {
         monitor.panelVisible = false
+        monitors.panelClosed()
+        fans.panelClosed()
+        computers.panelClosed()
         popover.contentViewController = nil
     }
 
-    private func makePanel() -> NSViewController {
+    /// Switches to a scrolling panel when it's taller than the screen, also if it grows while open.
+    private func keepPanelOnScreen() {
+        guard !panelScrolls, let screen = statusItem.button?.window?.screen else { return }
+        let available = screen.visibleFrame.height - 20
+        guard popover.contentSize.height > available else { return }
+        panelScrolls = true
+        popover.contentViewController = makePanel(scrollHeight: available)
+        popover.contentSize = NSSize(width: 340, height: available)
+    }
+    private var panelScrolls = false
+
+    private func makePanel(scrollHeight: CGFloat? = nil) -> NSViewController {
         let actions = PanelActions(
             openActivityMonitor: { [weak self] in self?.openActivityMonitor() },
             openSettings: { [weak self] in self?.openSettings() },
             quit: { NSApp.terminate(nil) }
         )
-        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, actions: actions))
+        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, monitors: monitors, fans: fans, computers: computers, actions: actions, scrollHeight: scrollHeight))
         hosting.sizingOptions = .preferredContentSize
         return hosting
     }
@@ -162,12 +219,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func openSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
-            let view = SettingsView(monitor: monitor, sendTestAlert: { [weak self] in
+            var view = SettingsView(monitor: monitor, fans: fans, computers: computers, sendTestAlert: { [weak self] in
                 self?.alerts.requestAuthorizationIfNeeded()
                 self?.alerts.sendTest()
             })
             let hosting = NSHostingController(rootView: view)
             hosting.sizingOptions = .preferredContentSize
+            // Leaves room for the title bar, and for options that appear when an alert is turned on.
+            let available = (NSScreen.main?.visibleFrame.height ?? .infinity) - 50
+            if hosting.view.fittingSize.height > available - 150 {
+                view.scrollHeight = min(available, hosting.view.fittingSize.height)
+                hosting.rootView = view
+            }
             let window = NSWindow(contentViewController: hosting)
             window.title = "Pulse Settings"
             window.styleMask = [.titled, .closable]
@@ -176,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.center()
             settingsWindow = window
         }
+        computers.search()
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
@@ -183,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Drop the Settings window when closed; its live previews would otherwise keep redrawing unseen.
     func windowWillClose(_ notification: Notification) {
         if (notification.object as? NSWindow) === settingsWindow {
+            computers.stopSearching()
             DispatchQueue.main.async { self.settingsWindow = nil }
         }
     }
