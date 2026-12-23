@@ -14,19 +14,61 @@ final class WindowMover {
 
     private(set) var saved: [Saved] = []
 
-    static var isAllowed: Bool { AXIsProcessTrusted() }
-    static func requestPermission() {
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    /// Whether Pulse may move this app's windows. Never prompts.
+    private static func isAllowed(_ app: NSRunningApplication) -> Bool {
+        guard #available(macOS 27.3, *) else { return AXIsProcessTrusted() }
+        guard let id = app.bundleIdentifier else { return false }
+        return AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionTargetBundleIdentifier as String: id] as CFDictionary)
+    }
+
+    /// Apps with windows on these displays that Pulse may not move yet.
+    static func appsNeedingPermission(on displays: [UInt32]) -> [NSRunningApplication] {
+        apps(on: displays).filter { !isAllowed($0) }
+    }
+
+    /// Opens the right page in System Settings. Since macOS 27.3 most apps get no prompt there and aren't listed until
+    /// the user adds them, and the choice is between single apps and a "bypass" that also opens up messages, photos
+    /// and typing. So this explains the way to the single apps first. (support.apple.com/149699)
+    static func requestPermission(for apps: [NSRunningApplication]) {
+        if #available(macOS 27.3, *) {
+            let names = Set(apps.compactMap(\.localizedName)).sorted()
+            let alert = NSAlert()
+            alert.messageText = "Let Pulse move your windows"
+            alert.informativeText = """
+            On the page that opens:
+
+            1. Click + and choose Pulse.
+            2. Click Choose Apps.
+            3. Select \(names.formatted(.list(type: .and))).
+            4. Set each one to At Any Time.
+
+            Don't pick Bypass System Protections. It would let Pulse see your messages, photos and typing, which it doesn't need.
+            """
+            alert.addButton(withTitle: "Open System Settings")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        } else {
+            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        }
+        if let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(page)
+        }
+    }
+
+    private static func apps(on displays: [UInt32]) -> [NSRunningApplication] {
+        guard !displays.isEmpty else { return [] }
+        let owners = appsWithWindows(on: displays)
+        return NSWorkspace.shared.runningApplications.filter {
+            owners.contains($0.processIdentifier) && $0.activationPolicy == .regular
+        }
     }
 
     /// Call before the displays go off. A window already saved keeps its first position.
     /// Only asks apps that have a window there, all at once: every busy app can take half a second
     /// to answer, and asking each running app in turn froze Pulse for several seconds.
     func remember(windowsOn displays: [UInt32]) {
-        guard Self.isAllowed else { return }
-        let owners = Self.appsWithWindows(on: displays)
-        let apps = NSWorkspace.shared.runningApplications
-            .filter { owners.contains($0.processIdentifier) && $0.activationPolicy != .prohibited && $0.bundleIdentifier != "com.apple.MenuBarAgent" }
+        let apps = Self.apps(on: displays).filter(Self.isAllowed)
             .map { (pid: $0.processIdentifier, name: $0.localizedName ?? "?") }
         let found = Found(), group = DispatchGroup()
         for app in apps {

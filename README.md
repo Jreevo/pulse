@@ -43,7 +43,7 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - Uses SkyLight's private `SLSConfigureDisplayEnabled`; macOS has no public API. A macOS update could break it.
 - One display at a time, each confirmed against the online list: given several at once, macOS reports success but only applies the first.
 - A monitor that's off is recorded in `offMonitors` (UserDefaults) before switching, so a crash can't lose it. Records are only dropped after 10 quiet seconds, because a display briefly reports itself online while going off. Quitting (including SIGTERM and logout) turns monitors back on, and launching after a crash does too.
-- macOS moves windows off a disconnected display but keeps their size, so `WindowMover` fits them to a remaining screen and puts them back later. Needs the Accessibility permission. Local builds are ad-hoc signed, so each rebuild can invalidate that permission: remove Pulse from the list and add it again.
+- macOS moves windows off a disconnected display but keeps their size, so `WindowMover` fits them to a remaining screen and puts them back later. Needs permission to control the apps whose windows it moves. Since macOS 27.3 that's System & App Protection Override > + > Pulse > Choose Apps; macOS shows no prompt for it (Pulse lacks Apple's assistive-technology entitlement), so Pulse explains the steps. Never ask for Bypass System Protections. Local builds are ad-hoc signed, so each rebuild can invalidate the permission: remove Pulse from the list and add it again.
 
 ## Fans
 
