@@ -163,3 +163,70 @@ struct ComputersCard: View {
         }
     }
 }
+
+/// How much of the user's boat.dev plan is used, laid out like Boat's own usage page. Hidden on Macs without Boat.
+struct BoatCard: View {
+    @ObservedObject var boat: BoatAccount
+
+    var body: some View {
+        if boat.installed {
+            Card {
+                HStack {
+                    Title("Boat", color: Palette.boat)
+                    Spacer()
+                    if let r = boat.reading {
+                        if let end = r.periodEnd { Sub("\(r.ending ? "Ends" : "Renews") \(BoatReading.day(end))") }
+                    } else if boat.problem == nil {
+                        Sub("Checking…")
+                    }
+                }
+                if let problem = boat.problem { Note(problem.text) }
+                if let r = boat.reading {
+                    VStack(alignment: .leading, spacing: 6) { rows(r) }
+                        // Dimmed: the numbers are from an earlier check.
+                        .opacity(boat.live ? 1 : 0.5)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ r: BoatReading) -> some View {
+        if r.planSeconds > 0 {
+            row("Machine time", BoatReading.dollars(r.dollarsUsed), BoatReading.dollars(r.planDollars), r.fractionUsed)
+            if let forecast = r.forecast { Note(forecast) }
+        }
+        Text("Starts").font(.system(size: 11))
+        VStack(spacing: 6) {
+            row("Last 24 hours", r.day, indent: Self.indent)
+            row("Last hour", r.hour, indent: Self.indent)
+            row("Last minute", r.minute, indent: Self.indent)
+        }
+        .padding(.leading, Self.indent)
+        .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1).padding(.leading, 3) }
+        row("Machines on", r.machines)
+        if let snapshots = r.snapshots {
+            row("Saved snapshots", snapshots)
+            if let price = r.extraSnapshotDollars {
+                Note("Past the plan, $\(price.formatted(.number.precision(.fractionLength(2...4)))) a day each from the wallet")
+            }
+        }
+        if !r.canStart { Note("Boat won't start new machines right now.") }
+    }
+
+    private static let indent: CGFloat = 12
+
+    private func row(_ title: String, _ meter: BoatReading.Meter, indent: CGFloat = 0) -> some View {
+        row(title, "\(meter.used)", "\(meter.limit)", meter.fraction, indent: indent)
+    }
+
+    /// The bars line up, also in indented rows.
+    private func row(_ title: String, _ used: String, _ limit: String, _ fraction: Double, indent: CGFloat = 0) -> some View {
+        HStack(spacing: 10) {
+            Text(title).font(.system(size: 11)).lineLimit(1).frame(width: 96 - indent, alignment: .leading)
+            SegmentedMeter(segments: [(fraction, fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : Palette.boat)], height: 4)
+            (Text(used) + Text(" of \(limit)").foregroundStyle(.secondary))
+                .font(.system(size: 11).monospacedDigit()).lineLimit(1).frame(width: 82, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

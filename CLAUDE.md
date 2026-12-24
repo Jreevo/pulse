@@ -18,6 +18,8 @@ Original HTML mockup: docs/mockup.html.
 - Fan mode resets to Automatic when Pulse quits. Fan and monitor reads happen only while the panel is open or on screen-change events.
 - Other computers (Jerry, 2026-12-23: "my mac mini and any other computer on my tailscale/local network's usage"): read over SSH
   only while the panel is open, nothing installed on them. Tailscale ones show automatically, local-network ones are opt-in.
+- Boat card (Jerry, 2026-12-23): boat.dev plan limits as bars, like Boat's own usage page. No list of machines or their names (Jerry
+  didn't want it). Read through the `boat` command line tool only while the panel is open, and read-only. Hidden on Macs without Boat.
 - The "system" tag in Top apps marks processes owned by root or system accounts (macOS daemons *and*
   third-party background services like Backblaze), so don't call it "macOS".
 
