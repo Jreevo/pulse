@@ -1,6 +1,6 @@
 # Pulse
 
-A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps. It can also switch external monitors off and on, control the fans, and show the usage of your other computers.
+A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps. It can also switch external monitors off and on, control the fans, and show the usage of your other computers and your boat.dev account.
 
 ## Download
 
@@ -35,7 +35,8 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - `Sources/PulseFanCore/` — fan engine with the safety rules (unit tested against fake hardware), SMC access, app/helper protocol
 - `Sources/PulseFanHelper/` — the root helper; `Sources/PulseSensorsC/smc.c` — SMC reads and writes
 - `Sources/Pulse/RemoteComputers.swift`, `RemoteUsage.swift` — other computers' usage (see "Other computers")
-- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors and Other computers cards
+- `Sources/Pulse/BoatUsage.swift` — boat.dev plan use (see "Boat")
+- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors, Other computers and Boat cards
 - `Sources/Pulse/PanelView.swift`, `SettingsView.swift`, `App.swift` — UI and NSStatusItem/NSPopover shell
 
 ## External monitors
@@ -58,6 +59,12 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - This account's Tailscale computers appear by themselves (`tailscale status --json`); if `~/.ssh/config` has an entry of the same name, only its user name, key and port are used; the address always comes from Tailscale. Computers found on the local network (Bonjour, only while Settings is open) or typed in are opt-in, so Pulse never tries to sign in to strangers' computers.
 - Each computer needs Remote Login and this Mac's SSH key. Pulse never asks for a password. New host keys are remembered, changed ones refused.
 - Memory is counted like this Mac's (app + wired + compressed, without cached files), so it reads lower than `top`.
+
+## Boat
+
+- Shows how much of the boat.dev plan is used: machine time, starts, machines on and saved snapshots. Hidden unless Boat's command line tool is at `~/.ascii/bin/boat`.
+- Runs `boat limits` and `boat snapshots` when the panel opens and every 30 seconds while it stays open. The tool holds the sign-in; Pulse never sees a credential and runs only commands that read.
+- The renewal forecast assumes every day is like the last 24 hours. Boat's website has its own, which the tool doesn't report, so they can differ.
 
 ## Notes
 

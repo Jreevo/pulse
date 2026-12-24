@@ -12,6 +12,7 @@ enum Palette {
     static let fans = Color.cyan
     static let monitors = Color.indigo
     static let computers = Color.mint
+    static let boat = Color.blue
 }
 
 /// Overall health, used by the single-icon style and status dots.

@@ -154,19 +154,9 @@ enum Tailscale {
     static func status() -> Data? {
         let places = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]
         guard let tool = places.first(where: FileManager.default.isExecutableFile) else { return nil }
-        let process = Process(), output = Pipe()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = ["status", "--json"]
         // Without this the app's own binary would try to open Tailscale's window instead.
-        process.environment = ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI": "1"]) { $1 }
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        // Killing it also closes the pipe, which ends the read below.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return process.terminationStatus == 0 ? data : nil
+        let output = CommandOutput.of(tool, ["status", "--json"], environment: ["TAILSCALE_BE_CLI": "1"], timeout: 5)
+        return output?.status == 0 ? output?.data : nil
     }
 }
 
