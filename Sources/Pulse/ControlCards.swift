@@ -221,12 +221,90 @@ struct BoatCard: View {
 
     /// The bars line up, also in indented rows.
     private func row(_ title: String, _ used: String, _ limit: String, _ fraction: Double, indent: CGFloat = 0) -> some View {
+        CloudUsageRow(title: title, used: used, limit: limit, fraction: fraction, color: Palette.boat, indent: indent)
+    }
+}
+
+private struct CloudUsageRow: View {
+    let title, used, limit: String
+    let fraction: Double
+    let color: Color
+    var indent: CGFloat = 0
+
+    var body: some View {
         HStack(spacing: 10) {
             Text(title).font(.system(size: 11)).lineLimit(1).frame(width: 96 - indent, alignment: .leading)
-            SegmentedMeter(segments: [(fraction, fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : Palette.boat)], height: 4)
+            SegmentedMeter(segments: [(fraction, fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : color)], height: 4)
             (Text(used) + Text(" of \(limit)").foregroundStyle(.secondary))
-                .font(.system(size: 11).monospacedDigit()).lineLimit(1).frame(width: 82, alignment: .leading)
+                .font(.system(size: 11).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8).frame(width: 90, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct InstaBoxCard: View {
+    @ObservedObject var account: InstaBoxAccount
+    var body: some View {
+        if account.installed {
+            InstaBoxContent(reading: account.reading, problem: account.problem, live: account.live)
+        }
+    }
+}
+
+struct InstaBoxContent: View {
+    let reading: InstaBoxReading?
+    let problem: InstaBoxAccount.Problem?
+    let live: Bool
+    private let color = Color.teal
+
+    var body: some View {
+        Card {
+            HStack {
+                Title("InstaBox", color: color)
+                Spacer()
+                if let reading { Sub(reading.heading) }
+                else if problem == nil { Sub("Checking…") }
+            }
+            if let problem { Note(problem.text) }
+            if let r = reading {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let used = r.cost.costUSD, let limit = r.cost.allowanceUSD, limit > 0 {
+                        CloudUsageRow(title: "Usage", used: BoatReading.dollars(used), limit: BoatReading.dollars(limit),
+                                      fraction: min(1, max(0, used / limit)), color: color)
+                    }
+                    if let extra = r.cost.overageUSD, extra > 0 {
+                        Note("\(BoatReading.dollars(extra)) over plan")
+                    } else if r.cost.creditRemainingUSD == 0, (r.cost.allowanceUSD ?? 0) > 0 {
+                        Note("Included credit used up.")
+                    }
+                    if let starts = r.cost.starts, !starts.windows.isEmpty {
+                        Text("Starts").font(.system(size: 11))
+                        VStack(spacing: 6) {
+                            ForEach(starts.windows, id: \.window) { window in
+                                row(window.title, window.used, window.max, indent: 12)
+                            }
+                        }
+                        .padding(.leading, 12)
+                        .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1).padding(.leading, 3) }
+                        if let price = starts.nextStartUSD, price > 0 {
+                            Note("Next start costs \(BoatReading.dollars(price)).")
+                        }
+                    }
+                    row("Machines", r.machines, r.limits.maxMachines)
+                    row("Disk", r.allocatedDiskGiB, r.cost.includedDiskGiB ?? 0, unit: " GiB")
+                    Note(r.summary)
+                }
+                .opacity(live ? 1 : 0.5)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ title: String, _ used: Int, _ limit: Int, indent: CGFloat = 0, unit: String = "") -> some View {
+        if limit > 0 {
+            CloudUsageRow(title: title, used: "\(used)", limit: "\(limit)\(unit)",
+                          fraction: BoatReading.Meter(used: used, limit: limit).fraction, color: color, indent: indent)
+        } else {
+            HStack { Text(title); Spacer(); Text("\(used)\(unit)") }.font(.system(size: 11).monospacedDigit())
+        }
     }
 }
