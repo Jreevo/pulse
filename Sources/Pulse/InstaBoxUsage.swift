@@ -26,13 +26,13 @@ struct InstaBoxReading: Decodable, Equatable {
                     }
                 }
             }
-            let windows: [Window]
+            let windows: [Window]?
             let nextStartUSD: Double?
             let enforced: Bool?, extraStarts: String?, extraMonth: Int?
             let nextStartBlocked: Bool?
             var blocked: Bool {
                 guard enforced != false else { return false }
-                return nextStartBlocked == true || windows.contains { w in
+                return nextStartBlocked == true || (windows ?? []).contains { w in
                     if let max = w.max, w.used >= max { return true }
                     return extraStarts == "fail" && w.included.map { w.used >= $0 } == true
                 }
@@ -61,7 +61,10 @@ struct InstaBoxReading: Decodable, Equatable {
 
     var heading: String {
         let tier = org?.tier.capitalized ?? "Account"
-        guard let end = cost?.periodEnd, let date = ISO8601DateFormatter().date(from: end) else { return tier }
+        guard let end = cost?.periodEnd else { return tier }
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = ISO8601DateFormatter().date(from: end) ?? precise.date(from: end) else { return tier }
         // The period ends at an exclusive UTC boundary. Avoid promising a renewal.
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -97,6 +100,7 @@ final class InstaBoxAccount: ObservableObject {
     private var polling: Task<Void, Never>?
     private var panelOpen = false
     private var checking = false
+    private var session = UUID()
     nonisolated static let tool = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/instabox").path
 
     func panelOpened() {
@@ -108,6 +112,7 @@ final class InstaBoxAccount: ObservableObject {
     private func check() {
         guard panelOpen, installed, !checking else { return }
         checking = true
+        let requested = session
         Task { [weak self] in
             let result = await Task.detached(priority: .utility) {
                 Self.result(CommandOutput.of(Self.tool, ["usage", "--json"],
@@ -116,6 +121,7 @@ final class InstaBoxAccount: ObservableObject {
             guard let self else { return }
             checking = false
             guard panelOpen, installed else { return }
+            guard requested == session else { check(); return }
             switch result {
             case .success(let latest): reading = latest; problem = nil; live = true
             case .failure(let why): reading = nil; problem = why; live = false
@@ -129,6 +135,7 @@ final class InstaBoxAccount: ObservableObject {
 
     func panelClosed() {
         panelOpen = false
+        session = UUID()
         polling?.cancel()
         polling = nil
         reading = nil

@@ -24,10 +24,10 @@ final class InstaBoxTests: XCTestCase {
         XCTAssertEqual(r.allocatedDiskGiB, 80)
         XCTAssertEqual(r.cost?.includedDiskGiB, 200)
         XCTAssertEqual(BoatReading.dollars(try XCTUnwrap(r.cost?.costUSD)), "$0.03")
-        XCTAssertEqual(r.cost?.starts?.windows.map(\.title), ["Today (UTC)", "Last hour", "Last minute"])
-        XCTAssertEqual(r.cost?.starts?.windows.compactMap(\.max), [500, 200, 30])
-        XCTAssertEqual(r.cost?.starts?.windows.map(\.used), [7, 1, 0])
-        XCTAssertEqual(try read(sample.replacingOccurrences(of: "true", with: "false")).cost?.starts?.windows.first?.title, "Last 24 hours")
+        XCTAssertEqual(r.cost?.starts?.windows?.map(\.title), ["Today (UTC)", "Last hour", "Last minute"])
+        XCTAssertEqual(r.cost?.starts?.windows?.compactMap(\.max), [500, 200, 30])
+        XCTAssertEqual(r.cost?.starts?.windows?.map(\.used), [7, 1, 0])
+        XCTAssertEqual(try read(sample.replacingOccurrences(of: "true", with: "false")).cost?.starts?.windows?.first?.title, "Last 24 hours")
     }
 
     func testFreePlanWithoutBillingOrStarts() throws {
@@ -40,7 +40,7 @@ final class InstaBoxTests: XCTestCase {
     func testIncludedStartsAndPaidMaximum() throws {
         let text = sample.replacingOccurrences(of: #""used":7,"max":500"#, with: #""used":5,"included":5,"max":500"#)
         let starts = try XCTUnwrap(read(text).cost?.starts)
-        XCTAssertEqual(starts.windows.first?.allowance, 5)
+        XCTAssertEqual(starts.windows?.first?.allowance, 5)
         XCTAssertFalse(starts.blocked)
         XCTAssertTrue(try XCTUnwrap(read(text.replacingOccurrences(of: #""max":500"#, with: #""max":5"#)).cost?.starts).blocked)
         XCTAssertEqual(InstaBoxReading.money(0.004), "<$0.01")
@@ -53,7 +53,13 @@ final class InstaBoxTests: XCTestCase {
         XCTAssertEqual(r.summary, "0 of 0 snapshots")
         let sparse = try read(#"{"machines":0,"snapshots":0,"limits":{"maxMachines":0,"unlimited":["maxMachines"]},"cost":{"starts":{"windows":[{"window":"hour","used":1,"included":2}]}}}"#)
         XCTAssertNil(sparse.machineLimit)
-        XCTAssertEqual(sparse.cost?.starts?.windows.first?.allowance, 2)
+        XCTAssertEqual(sparse.cost?.starts?.windows?.first?.allowance, 2)
+    }
+
+    func testStartWarningsWithoutMetersAndFractionalDate() throws {
+        let r = try read(#"{"machines":0,"snapshots":0,"limits":{"maxMachines":1},"cost":{"periodEnd":"2027-01-01T00:00:00.123Z","starts":{"windows":[],"nextStartBlocked":true}}}"#)
+        XCTAssertEqual(r.cost?.starts?.blocked, true)
+        XCTAssertEqual(r.heading, "Account · Through Dec 31")
     }
 
     func testFailures() {

@@ -277,15 +277,17 @@ struct InstaBoxContent: View {
                     } else if r.cost?.creditRemainingUSD == 0, (r.cost?.allowanceUSD ?? 0) > 0 {
                         Note("Included credit used up.")
                     }
-                    if let starts = r.cost?.starts, !starts.windows.isEmpty {
-                        Text("Starts").font(.system(size: 11))
-                        VStack(spacing: 6) {
-                            ForEach(starts.windows, id: \.window) { window in
-                                row(window.title, window.used, window.allowance, indent: 12)
+                    if let starts = r.cost?.starts {
+                        if let windows = starts.windows, !windows.isEmpty {
+                            Text("Starts").font(.system(size: 11))
+                            VStack(spacing: 6) {
+                                ForEach(windows, id: \.window) { window in
+                                    row(window.title, window.used, window.allowance, indent: 12)
+                                }
                             }
+                            .padding(.leading, 12)
+                            .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1).padding(.leading, 3) }
                         }
-                        .padding(.leading, 12)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1).padding(.leading, 3) }
                         if let extra = starts.extraMonth, extra > 0 { Note("Extra starts this month · \(extra)") }
                         if starts.blocked {
                             Note("New starts are blocked.")
