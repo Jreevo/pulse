@@ -21,7 +21,7 @@ final class PanelTests: XCTestCase {
 
     // No panelOpened calls: no network connections, login items or hardware changes.
     @MainActor
-    func testSelectedPageFitsAndRespectsScreenLimit() throws {
+    func testSelectedPageFitsAndRespectsScreenLimit() async throws {
         let suite = "PulsePanelTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -52,18 +52,23 @@ final class PanelTests: XCTestCase {
         // Keep this same page mounted while discoveries arrive and disappear.
         let host = NSHostingController(rootView: panel.defaultAppStorage(defaults))
         host.sizingOptions = .preferredContentSize
-        func mountedHeight() -> CGFloat {
-            host.view.layoutSubtreeIfNeeded()
-            return host.view.fittingSize.height
+        // SwiftUI schedules observed-object updates on the main run loop.
+        func expectHeight(_ expected: CGFloat, line: UInt = #line) async throws {
+            for _ in 0..<100 {
+                host.view.layoutSubtreeIfNeeded()
+                if abs(host.view.fittingSize.height - expected) <= 1 { return }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(host.view.fittingSize.height, expected, accuracy: 1, line: line)
         }
         let empty = host.view.fittingSize
         XCTAssertLessThan(empty.height, initial.height)
         XCTAssertGreaterThan(empty.height, 110)
         for i in 0..<35 { XCTAssertTrue(computers.add("test-\(i).local")) }
-        XCTAssertEqual(mountedHeight(), 700, accuracy: 1)
+        try await expectHeight(700)
         XCTAssertEqual(size(380).height, 380, accuracy: 1)
         for entry in computers.entries { computers.remove(entry.computer) }
-        XCTAssertEqual(mountedHeight(), empty.height, accuracy: 1)
+        try await expectHeight(empty.height)
         defaults.set(PanelTab.controls.rawValue, forKey: "panelTab")
         XCTAssertLessThanOrEqual(size().height, 700)
         defaults.set(PanelTab.thisMac.rawValue, forKey: "panelTab")
