@@ -24,9 +24,11 @@ final class FanController: ObservableObject {
 
     private let hardware = SMCFans()
     private let identity = CodeIdentity.own()
-    private var panelOpen = false
-    /// The note appeared while the panel was closed (it closes for the password prompt), so keep it for the next opening.
+    /// Do not discard a failure until the user has opened Controls.
     private var noteUnseen = false
+    var controlsVisible = false {
+        didSet { if controlsVisible { noteUnseen = false } }
+    }
 
     private var connection: NSXPCConnection?
     /// Goes up with every connection and every request, so late answers to old ones are ignored.
@@ -41,15 +43,14 @@ final class FanController: ObservableObject {
     // MARK: Reading (only while the panel is open)
 
     func panelOpened() {
-        panelOpen = true
-        if noteUnseen { noteUnseen = false } else if mode == .automatic, !busy, connection == nil { note = nil }
+        if !noteUnseen, mode == .automatic, !busy, connection == nil { note = nil }
         otherFanApp = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.crystalidea.macsfancontrol").isEmpty
         if !canControl { canControl = SMCFans.supportsControl() }
         checkInstallation()
         refresh()
     }
 
-    func panelClosed() { panelOpen = false }
+    func panelClosed() { controlsVisible = false }
 
     func refresh() {
         let now = hardware.fans()
@@ -65,7 +66,7 @@ final class FanController: ObservableObject {
 
     private func show(_ text: String?) {
         if note != text { note = text }
-        noteUnseen = text != nil && !panelOpen
+        noteUnseen = text != nil && !controlsVisible
     }
 
     /// While a speed is held, or while macOS hasn't taken the fans back yet.

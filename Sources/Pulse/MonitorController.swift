@@ -19,6 +19,9 @@ final class MonitorController: NSObject, ObservableObject {
     private var displays: DisplayController { switcher.displays }
     private var panelOpen = false
     private var messageUnseen = false
+    var controlsVisible = false {
+        didSet { if controlsVisible { messageUnseen = false } }
+    }
     private var returnCheck: DispatchWorkItem?
     private var screenCheck: DispatchWorkItem?
 
@@ -69,15 +72,15 @@ final class MonitorController: NSObject, ObservableObject {
 
     func panelOpened() {
         panelOpen = true
-        if messageUnseen { messageUnseen = false } else if !busy { message = nil }
+        if !messageUnseen, !busy { message = nil }
         refresh()
     }
 
-    func panelClosed() { panelOpen = false }
+    func panelClosed() { panelOpen = false; controlsVisible = false }
 
     private func show(_ text: String?) {
         message = text
-        messageUnseen = text != nil && !panelOpen
+        messageUnseen = text != nil && !controlsVisible
     }
 
     // MARK: Switching

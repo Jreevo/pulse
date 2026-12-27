@@ -90,21 +90,32 @@ final class SystemMonitor: ObservableObject {
     private(set) var todayDown: UInt64 = 0
     private(set) var todayUp: UInt64 = 0
 
-    /// Process scanning is the most expensive sensor, so it only runs while the panel is open.
     var panelVisible = false {
         didSet {
             guard panelVisible != oldValue else { return }
             if panelVisible {
-                // First CPU% needs two samples; show the list ~0.5s after opening rather than waiting a full tick.
-                // Battery and temperature are only shown in the panel, so they pause while it's closed.
                 objectWillChange.send()
                 battery = batterySensor.read()
                 temperature = tempSensor.read(force: true)
-                processSensor.reset()
-                processSensor.sample { _ in }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshProcesses() }
             } else {
-                processes = []
+                topAppsVisible = false
+            }
+        }
+    }
+
+    // Process scans are expensive. Warm up a fresh pair of samples only on This Mac.
+    private var processSession = 0
+    var topAppsVisible = false {
+        didSet {
+            guard topAppsVisible != oldValue else { return }
+            processSession += 1
+            guard topAppsVisible, panelVisible else { processes = []; return }
+            processSensor.reset()
+            processSensor.sample { _ in }
+            let session = processSession
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self, session == self.processSession else { return }
+                self.refreshProcesses()
             }
         }
     }
@@ -146,9 +157,10 @@ final class SystemMonitor: ObservableObject {
     }
 
     private func refreshProcesses() {
-        guard panelVisible else { return }
+        guard panelVisible, topAppsVisible else { return }
+        let session = processSession
         processSensor.sample { [weak self] groups in
-            guard let self, self.panelVisible else { return }
+            guard let self, self.processSession == session else { return }
             self.processes = groups
         }
     }

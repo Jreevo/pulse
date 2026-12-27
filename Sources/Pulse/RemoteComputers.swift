@@ -28,6 +28,7 @@ final class RemoteComputers: NSObject, ObservableObject {
     private var panelOpen = false
     /// Tailscale's list is checked again before connecting, since computers come, go and change owner.
     private var tailscaleChecked = false
+    @Published private(set) var checkingForComputers = false
     private var discovering = false
     private var recheck: DispatchWorkItem?
     private var retries: [String: DispatchWorkItem] = [:]
@@ -49,6 +50,7 @@ final class RemoteComputers: NSObject, ObservableObject {
     func panelOpened() {
         panelOpen = true
         tailscaleChecked = false
+        checkingForComputers = true
         gaveUp = []
         update()
         findTailscaleComputers()
@@ -76,6 +78,7 @@ final class RemoteComputers: NSObject, ObservableObject {
             }.value
             guard let self else { return }
             discovering = false
+            checkingForComputers = false
             // If Tailscale didn't answer, keep showing the last list but don't connect to it.
             if let found { tailscale = found; tailscaleChecked = true }
             update()

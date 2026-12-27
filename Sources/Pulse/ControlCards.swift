@@ -221,12 +221,102 @@ struct BoatCard: View {
 
     /// The bars line up, also in indented rows.
     private func row(_ title: String, _ used: String, _ limit: String, _ fraction: Double, indent: CGFloat = 0) -> some View {
+        CloudUsageRow(title: title, used: used, limit: limit, fraction: fraction, color: Palette.boat, indent: indent)
+    }
+}
+
+private struct CloudUsageRow: View {
+    let title, used, limit: String
+    let fraction: Double
+    let color: Color
+    var indent: CGFloat = 0
+
+    var body: some View {
         HStack(spacing: 10) {
             Text(title).font(.system(size: 11)).lineLimit(1).frame(width: 96 - indent, alignment: .leading)
-            SegmentedMeter(segments: [(fraction, fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : Palette.boat)], height: 4)
+            SegmentedMeter(segments: [(fraction, fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : color)], height: 4)
             (Text(used) + Text(" of \(limit)").foregroundStyle(.secondary))
-                .font(.system(size: 11).monospacedDigit()).lineLimit(1).frame(width: 82, alignment: .leading)
+                .font(.system(size: 11).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8).frame(width: 90, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct InstaBoxCard: View {
+    @ObservedObject var account: InstaBoxAccount
+    var body: some View {
+        if account.installed {
+            InstaBoxContent(reading: account.reading, problem: account.problem, live: account.live)
+        }
+    }
+}
+
+struct InstaBoxContent: View {
+    let reading: InstaBoxReading?
+    let problem: InstaBoxAccount.Problem?
+    let live: Bool
+    private let color = Color.teal
+
+    var body: some View {
+        Card {
+            HStack {
+                Title("InstaBox", color: color)
+                Spacer()
+                if let reading { Sub(reading.heading) }
+                else if problem == nil { Sub("Checking…") }
+            }
+            if let problem { Note(problem.text) }
+            if let r = reading {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let used = r.cost?.costUSD, let limit = r.cost?.allowanceUSD, limit > 0 {
+                        CloudUsageRow(title: "Est. usage", used: InstaBoxReading.money(used), limit: InstaBoxReading.money(limit),
+                                      fraction: min(1, max(0, used / limit)), color: color)
+                    }
+                    if let extra = r.cost?.overageUSD, extra > 0 {
+                        Note("\(InstaBoxReading.money(extra)) over plan")
+                    } else if r.cost?.creditRemainingUSD == 0, (r.cost?.allowanceUSD ?? 0) > 0 {
+                        Note("Included credit used up.")
+                    }
+                    if let starts = r.cost?.starts {
+                        if let windows = starts.windows, !windows.isEmpty {
+                            Text("Starts").font(.system(size: 11))
+                            VStack(spacing: 6) {
+                                ForEach(windows, id: \.window) { window in
+                                    row(window.title, window.used, window.allowance, indent: 12)
+                                }
+                            }
+                            .padding(.leading, 12)
+                            .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1).padding(.leading, 3) }
+                        }
+                        if let extra = starts.extraMonth, extra > 0 { Note("Extra starts this month · \(extra)") }
+                        if starts.blocked {
+                            Note("New starts are blocked.")
+                        } else if let price = starts.nextStartUSD, price > 0 {
+                            Note("Next start costs \(InstaBoxReading.money(price)).")
+                        }
+                    }
+                    row("Machines", r.machines, r.machineLimit)
+                    if let disk = r.allocatedDiskGiB {
+                        if let included = r.includedDisk {
+                            row("Disk included", disk, included, unit: " GiB")
+                        }
+                        if r.includedDisk == nil || (r.storageLimit != nil && r.storageLimit != r.includedDisk) {
+                            row("Disk", disk, r.storageLimit, unit: " GiB")
+                        }
+                    }
+                    Note(r.summary)
+                }
+                .opacity(live ? 1 : 0.5)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ title: String, _ used: Int, _ limit: Int?, indent: CGFloat = 0, unit: String = "") -> some View {
+        if let limit, limit > 0 {
+            CloudUsageRow(title: title, used: "\(used)", limit: "\(limit)\(unit)",
+                          fraction: BoatReading.Meter(used: used, limit: limit).fraction, color: color, indent: indent)
+        } else {
+            HStack { Text(title); Spacer(); Text(limit == 0 ? "\(used) of 0\(unit)" : "\(used)\(unit)") }.font(.system(size: 11).monospacedDigit())
+        }
     }
 }

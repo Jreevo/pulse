@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let monitors = MonitorController()
     private let fans = FanController()
     private let computers = RemoteComputers()
+    private let instaBox = InstaBoxAccount()
     private let boat = BoatAccount()
     private var termination: DispatchSourceSignal?
     private var statusItem: NSStatusItem!
@@ -48,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             Prof.t("alerts") { self?.alerts.evaluate() }
             if self?.monitor.panelVisible == true {
                 Prof.t("fans") { self?.fans.refresh() }
-                self?.keepPanelOnScreen()
+                self?.updatePanelHeight()
             }
         }.store(in: &cancellables)
         prefs.objectWillChange.sink { [weak self] in
@@ -141,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             monitors.panelOpened()
             fans.panelOpened()
             computers.panelOpened()
+            instaBox.panelOpened()
             boat.panelOpened()
             // The panel is built on open and dropped on close, so a hidden panel never redraws in the background.
             popover.contentViewController = makePanel()
@@ -150,10 +152,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 view.layoutSubtreeIfNeeded()
                 popover.contentSize = view.fittingSize
             }
-            panelScrolls = false
-            keepPanelOnScreen()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             guard popover.isShown else { return panelClosed() }   // can fail while screens are changing
+            updatePanelHeight()
             popover.contentViewController?.view.window?.makeKey()
         }
     }
@@ -171,28 +172,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         monitors.panelClosed()
         fans.panelClosed()
         computers.panelClosed()
+        instaBox.panelClosed()
         boat.panelClosed()
         popover.contentViewController = nil
     }
 
-    /// Switches to a scrolling panel when it's taller than the screen, also if it grows while open.
-    private func keepPanelOnScreen() {
-        guard !panelScrolls, let screen = statusItem.button?.window?.screen else { return }
-        let available = screen.visibleFrame.height - 20
-        guard popover.contentSize.height > available else { return }
-        panelScrolls = true
-        popover.contentViewController = makePanel(scrollHeight: available)
-        popover.contentSize = NSSize(width: 340, height: available)
+    private var panelHeightLimit: CGFloat {
+        let screen = popover.contentViewController?.view.window?.screen ?? statusItem.button?.window?.screen
+        return min(700, (screen?.visibleFrame.height ?? 720) - 20)
     }
-    private var panelScrolls = false
 
-    private func makePanel(scrollHeight: CGFloat? = nil) -> NSViewController {
+    // Keep the same hosting controller and tab if the visible screen changes while open.
+    private func updatePanelHeight() {
+        guard let host = popover.contentViewController as? NSHostingController<PanelView> else { return }
+        let limit = panelHeightLimit
+        if host.rootView.maximumHeight != limit { host.rootView.maximumHeight = limit }
+    }
+
+    private func makePanel() -> NSViewController {
         let actions = PanelActions(
             openActivityMonitor: { [weak self] in self?.openActivityMonitor() },
             openSettings: { [weak self] in self?.openSettings() },
             quit: { NSApp.terminate(nil) }
         )
-        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, monitors: monitors, fans: fans, computers: computers, boat: boat, actions: actions, scrollHeight: scrollHeight))
+        let hosting = NSHostingController(rootView: PanelView(
+            monitor: monitor, monitors: monitors, fans: fans, computers: computers,
+            boat: boat, instaBox: instaBox, actions: actions, maximumHeight: panelHeightLimit
+        ))
         hosting.sizingOptions = .preferredContentSize
         return hosting
     }

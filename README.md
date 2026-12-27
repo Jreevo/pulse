@@ -2,6 +2,8 @@
 
 A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps. It can also switch external monitors off and on, control the fans, and show the usage of your other computers and your boat.dev account.
 
+The panel opens on **This Mac** with the full graphs and Top Apps. **Remote** shows other computers, InstaBox and Boat when available. **Controls** groups fans and external monitors. Pulse remembers your last tab. A dot flags a tab that needs attention. Long lists scroll between the tab selector and the fixed footer.
+
 ## Download
 
 **[Download Pulse for Mac](https://github.com/Jreevo/pulse/releases/latest/download/Pulse.zip)** (signed and notarized, Apple silicon and Intel, macOS 14 or later). Unzip it, move Pulse.app to Applications, and open it.
@@ -35,8 +37,9 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - `Sources/PulseFanCore/` — fan engine with the safety rules (unit tested against fake hardware), SMC access, app/helper protocol
 - `Sources/PulseFanHelper/` — the root helper; `Sources/PulseSensorsC/smc.c` — SMC reads and writes
 - `Sources/Pulse/RemoteComputers.swift`, `RemoteUsage.swift` — other computers' usage (see "Other computers")
+- `Sources/Pulse/InstaBoxUsage.swift` — InstaBox usage and polling
 - `Sources/Pulse/BoatUsage.swift` — boat.dev plan use (see "Boat")
-- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors, Other computers and Boat cards
+- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors, Other computers, InstaBox and Boat cards
 - `Sources/Pulse/PanelView.swift`, `SettingsView.swift`, `App.swift` — UI and NSStatusItem/NSPopover shell
 
 ## External monitors
@@ -60,6 +63,11 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - Each computer needs Remote Login and this Mac's SSH key. Pulse never asks for a password. New host keys are remembered, changed ones refused.
 - Memory is counted like this Mac's (app + wired + compressed, without cached files), so it reads lower than `top`.
 
+## InstaBox
+
+- The card above Boat reads account usage from the standalone CLI at `~/.local/bin/instabox`. It stays hidden without that executable. It runs `usage --json` on open and every 30 seconds until close. It never opens a machine or asks for a key.
+- Usage is the provider’s monthly estimate, which can lag active jobs. Machines include paused machines. Running is separate. Disk is allocated capacity in GiB. Zero or missing snapshot limits show the count alone.
+
 ## Boat
 
 - Shows how much of the boat.dev plan is used: machine time, starts, machines on and saved snapshots. Hidden unless Boat's command line tool is at `~/.ascii/bin/boat`.
@@ -71,7 +79,7 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - Not sandboxed: the temperature sensor and IOKit disk stats need it. Distribution outside the Mac App Store needs a Developer ID signature + notarization; the build script ad-hoc signs for local use.
 - Top apps: the user's processes come from `proc_pid_rusage` (physical footprint). Root/system-account processes (WindowServer, Backblaze, etc.) are denied to unprivileged apps, so they're filled in from Apple's setuid `/bin/ps` (RSS memory) and tagged "system". `kernel_task` isn't listed by ps (only `top` shows it, at ~0.7 s CPU per call); its time shows as System CPU.
 - Opens at login by default (registered via `SMAppService.mainApp` on first run; toggle in Settings).
-- Process scanning (including the ps call, on a background queue) only runs while the panel is open (or while a CPU alert is building) to keep idle cost ~1% of one core.
+- Process scanning (including the ps call, on a background queue) only runs while This Mac is visible (or while a CPU alert is building) to keep idle cost ~1% of one core.
 - Performance (M5 Max, 3 displays, 2 s refresh): ~0.7% of one core idle, ~1.7% with the panel open, ~17 MB.
   Most remaining idle cost is AppKit snapshotting the status item for each display's menu bar.
   Measure with `scripts/measure.sh [seconds]`; per-sensor timing with `PULSE_PROFILE=1 build/Pulse.app/Contents/MacOS/Pulse`.

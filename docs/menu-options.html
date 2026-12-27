@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse · Menu options</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;font:13px/1.32 -apple-system,BlinkMacSystemFont,Inter,Arial,sans-serif;color:var(--foreground,CanvasText)}
+main {max-width:780px;margin:auto}
+button {font:inherit;color:inherit;cursor:pointer;background:transparent;border:none;padding:0}
+button:focus-visible,summary:focus-visible {outline:2px solid #63b5ff;outline-offset:-2px}
+nav {display:flex;gap:5px;padding:4px;border-radius:12px;background:var(--secondary,#8882)}
+nav button {flex:1;min-height:34px;font-size:13px;font-weight:550;border-radius:9px;color:color-mix(in srgb,var(--foreground,CanvasText) 75%,transparent)}
+nav button:hover {background:#8882}
+nav button[aria-pressed=true] {color:var(--foreground,CanvasText);background:color-mix(in srgb,var(--foreground,CanvasText) 12%,var(--card,Canvas));box-shadow:0 1px 4px #0002,inset 0 0 0 1px #8884}
+nav b {margin-right:7px;font-size:11px;opacity:.65}
+#guide {font-size:13px;line-height:1.45;margin:11px 1px 14px;min-height:2.9em;text-wrap:pretty}
+#guide strong {font-weight:600}
+.comparison {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.label {display:flex;align-items:center;justify-content:space-between;margin:0 1px 7px;font-size:12px;font-weight:600}
+.label span+span,aside {font-size:11px;font-weight:400;color:color-mix(in srgb,var(--foreground,CanvasText) 68%,transparent)}
+aside {margin:10px 0 2px;line-height:1.5}
+#before {display:none}
+@media(max-width:689px){
+ .comparison {display:block}
+ #before {display:block}
+ .old {position:absolute;left:-9999px;width:min(350px,calc(100% - 16px));visibility:hidden}
+ .original .old {position:static;visibility:visible;width:auto}
+ .original .new {display:none}
+ nav {gap:2px}
+ nav button {font-size:12px}
+ nav b {display:none}
+ #guide {min-height:4.35em}
+}
+.scene {
+ --cpu:#429bff;--memory:#cf86fa;--down:#62d7e7;--up:#ff587e;--orange:#ffa744;
+ --green:#46d77c;--mint:#51dfcb;--silvery:#b7b9c5;--faint:#ffffff19;
+ --indigo:#9592ff;--cyan:#6bd2ff;
+ color:#fafbff;position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius,14px);
+ background:radial-gradient(ellipse at 8% 32%,#f7a6a0 0%,transparent 42%),
+ linear-gradient(165deg,#5368b6 0%,#b68bbc 29%,#f8bfa3 49%,#ac81ac 70%,#384f96 98%);
+ min-height:804px;padding-bottom:18px;container-type:inline-size
+}
+.land {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.bar,.row,.bottom,.mac,.seg,.legend,.status,.link,.legend span,.switches {display:flex;align-items:center}
+.row,.mac,.bottom,.link {justify-content:space-between}
+.bar {height:29px;justify-content:center;position:relative;background:#18203762;box-shadow:0 1px #ffffff22}
+.status {background:#ffffff2e;border:1px solid #ffffff12;border-radius:6px;padding:1px 7px;gap:7px}
+.status div {font-size:6.5px;line-height:8px;text-align:center;letter-spacing:.4px;font-weight:700;color:#ffffffbd}
+.status .plot {width:30px;height:13px}
+.status .track {width:26px;height:6px;margin:4px 0 3px}
+.clock,.wireless {position:absolute;display:flex;gap:9px;align-items:center;font-size:12px;font-weight:500}
+.wireless {left:14px}.clock {right:14px}
+.panel {
+ position:relative;max-width:340px;width:calc(100% - 10px);margin:10px auto 0;
+ border-radius:14px;background:linear-gradient(165deg,#28283cf7,#252430f7 46%,#1e2434f7);
+ box-shadow:0 0 0 1px #10152b66,0 12px 28px #05091f55,inset 0 0 0 1px #ffffff2e;
+ padding:12px;font-size:12px;line-height:15px;font-variant-numeric:tabular-nums;
+ -webkit-font-smoothing:antialiased
+}
+.panel:before {content:"";position:absolute;width:12px;height:12px;left:calc(50% - 6px);top:-6px;background:#303047;transform:rotate(45deg);border-top:1px solid #ffffff42;border-left:1px solid #ffffff42}
+.scroll {max-height:620px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff50 transparent;overscroll-behavior:contain}
+.old .scroll {margin-right:-8px;padding-right:8px;max-height:721px}
+.mac {padding:0 2px;height:17px;font-weight:600;font-size:13px}
+small,.sub {font-size:10.5px;line-height:13px;color:var(--silvery);font-weight:400}
+.mac small {font-size:11px}
+.stack,.card,.detail {display:flex;flex-direction:column;gap:8px}
+.stack > * {flex-shrink:0}
+.card,.group {background:#ffffff10;border-radius:9px}
+.card {padding:9px 10px;gap:6px}
+.pair {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.name {display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.name:before,.legend span:before {content:"";background:var(--dot);border-radius:50%;width:7px;height:7px}
+.big {font-size:15px;line-height:18px;font-weight:600}
+.plot {display:block;width:100%;height:34px;overflow:visible}
+.cores {display:flex;height:16px;gap:2px}
+.cores span {display:flex;align-items:end;flex:1;background:#ffffff10;border-radius:1.5px}
+.cores i {width:100%;background:var(--cpu);border-radius:1.5px;min-height:2px}
+.track {width:100%;height:6px;display:flex;border-radius:5px;overflow:hidden;background:#ffffff20}
+.track i {display:block}
+.legend {gap:10px;color:var(--silvery);font-size:10px;line-height:12px}
+.legend span {gap:4px}
+.legend span:before {width:6px;height:6px;border-radius:2px}
+.rates {font-size:11px;font-weight:500;white-space:nowrap}
+.seg {padding:2px;gap:2px;border-radius:7px;background:#ffffff14}
+.seg button {flex:1;font-weight:500;color:#e4e5ee;height:24px;border-radius:5px;white-space:nowrap}
+.seg button:hover,.link:hover,.back:hover,.switches button:hover {background:#ffffff10}
+.seg button[aria-pressed=true] {background:#ffffff36;color:white;box-shadow:0 1px 3px #0003,inset 0 0 0 1px #ffffff0d}
+.seg.tiny {width:110px;font-size:10px;padding:1px;border-radius:5px}
+.tiny button {height:16px;border-radius:4px}
+.mode {font-size:11px}.mode button {height:19px}
+.apps {padding:0 2px}
+.apps .row {margin-bottom:3px}
+.apps .caption {font-size:10px;letter-spacing:.65px;color:#acacbd;font-weight:550}
+.process {display:grid;grid-template-columns:1fr 56px 67px;min-height:20px;align-items:center}
+.process span+span {text-align:right}
+.muted {color:var(--silvery)}
+.tag {margin-left:4px;padding:1px 4px;background:#ffffff14;border-radius:4px;font-size:9px;color:#c0c1ce}
+.bottom {border-top:1px solid #ffffff21;padding:8px 4px 1px;color:#e5e5ee;font-size:12px;line-height:17px;gap:16px}
+.bottom span:first-child {margin-right:auto}
+.bottom i {font-style:normal;margin-left:4px;color:#a4a4b3}
+.remote {display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.remote .track,.quota .track {height:4px}
+.remote .row:first-child {grid-column:1/-1}
+.quota {display:grid;grid-template-columns:96px 1fr 80px;align-items:center;font-size:11px;gap:8px}
+.quota.indent>span:first-child {border-left:1px solid #ffffff38;margin-left:3px;padding-left:9px}
+.switches {gap:6px}
+.switches button,.back {font-size:11px;line-height:17px;border-radius:5px;padding:1px 7px;background:#ffffff1e}
+.toggle {height:16px;width:27px;border-radius:10px;background:#ffffff36;padding:2px}
+.toggle i {display:block;border-radius:50%;width:12px;height:12px;background:white;box-shadow:0 1px 2px #0004}
+.toggle[aria-checked=true] {background:#1584ff}
+.toggle[aria-checked=true] i {margin-left:auto}
+input {width:64%;accent-color:#3995ff}
+.link {height:35px;gap:8px;width:100%;padding:0 10px;text-align:left}
+.group {overflow:hidden}
+.group>.link+.link,.group>div+div {border-top:1px solid #ffffff12}
+.link small {margin-left:auto;font-size:11px}
+.arrow {width:6px;height:6px;border:solid #ffffff91;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:2px}
+[aria-expanded=true] .arrow {transform:rotate(135deg)}
+.group .card {background:none;padding-top:2px}
+.fold .card>.row:first-child:not(:has(.switches)) {display:none}
+.fold .card>.row:first-child:has(.switches) .name {visibility:hidden}
+.expand .scroll {max-height:674px}
+.expand .old .scroll {max-height:721px}
+.miniPlot {width:30%;margin-left:auto}
+.miniPlot .plot {height:19px}
+.compact .link {height:39px}
+.compact .link small {color:#f5f5fc;text-align:right;width:90px;margin-left:0;font-weight:500}
+.back {font-size:12px;padding:4px 9px}
+@container (max-width:326px) {
+ .panel {padding:10px;font-size:11px}
+ .bottom {gap:8px;font-size:11px}
+ .sub,small,.rates {font-size:10px}
+ .pair {gap:5px}.pair .card {padding:8px 6px}
+ .legend {gap:6px}.quota {grid-template-columns:90px 1fr 73px;gap:5px}
+ .clock,.wireless {font-size:11px;gap:5px}
+ .clock svg {display:none}
+}
+@container (max-width:305px) {
+ .pair {grid-template-columns:1fr}
+ .rates {font-size:9px}
+ .legend {gap:4px;font-size:9px}
+ .bottom i {display:none}
+ .process {grid-template-columns:1fr 43px 56px}
+ .tag {display:none}
+ .compact .link small {width:73px;font-size:10px}
+ .miniPlot {width:25%}
+ .quota {grid-template-columns:85px 1fr 68px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Compare menu layouts">
+ <button id="before" data-view="0">Current</button>
+ <button data-view="1"><b>A</b>Tabs</button>
+ <button data-view="2"><b>B</b>Expand</button>
+ <button data-view="3"><b>C</b>Compact</button>
+</nav>
+<div id="guide"></div>
+<div class="comparison">
+ <section class="old"><div class="label"><span>Current menu</span><span>Scroll to see Top Apps</span></div><div class="scene"></div></section>
+ <section class="new"><div class="label"><span id="name"></span><span id="change"></span></div><div class="scene"></div></section>
+</div>
+<aside>Sample readings · Height compares the full menu contents before scrolling. Controls only affect this mockup.</aside>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const state = {view:1,tab:0,sort:0,fold:-1,page:-1,mode:0,speed:45,displays:[true,true]};
+const cpu=[19,22,17,21,35,24,18,15,17,21,18,26,22,23,38,68,55,61,38,40,24,18,14,20,17,25,22,31,46,23,19,18,21,17,24,28,20,17,32,52,83,49,35,42,19,15,19,22,28,34,21,16,19,31,24,38,25,19,17,23];
+const down=[8,6,12,10,16,8,9,12,34,67,43,29,12,5,9,8,14,24,21,19,17,9,12,26,35,21,39,19,12,11,20,14,17,38,55,89,64,72,34,17,22,11,16,14,18,13,28,21,39,42,36,69,48,28,23,33,12,19,15,24];
+const up=down.map((n,i)=>i%13===5?30:i%7===3?18:Math.round(n/5+2));
+const tone = color => 'var(--'+color+')';
+function graph(net=false,mini=false){
+ const line = (samples,color,fill=true) => {
+  const v=mini?samples.slice(-20):samples;
+  const path=v.map((n,i)=>(i?'L':'M')+(300*i/(v.length-1)).toFixed(1)+' '+(33-n*.32).toFixed(1)).join(' ');
+  return (fill?'<path d="'+path+' L300 34 H0Z" fill="'+tone(color)+'" opacity=".2"/>':'')+
+    '<path d="'+path+'" fill="none" stroke="'+tone(color)+'" vector-effect="non-scaling-stroke" stroke-width="'+(mini?1.1:1.5)+'" stroke-linejoin="round"/>';
+ };
+ return '<svg aria-hidden="true" class="plot" viewBox="0 0 300 34" preserveAspectRatio="none">'+(net?line(down,'down')+line(up,'up',false):line(cpu,'cpu'))+'</svg>';
+}
+function meter(...parts){return '<div class="track">'+parts.map(([c,w])=>'<i style="background:'+tone(c)+';width:'+w+'%"></i>').join('')+'</div>'}
+const row=(a,b='',cl='')=>'<div class="row '+cl+'">'+a+b+'</div>';
+const sub=v=>'<small>'+v+'</small>';
+const label=(name,c)=>'<span class="name" style="--dot:'+tone(c)+'">'+name+'</span>';
+const card=v=>'<div class="card">'+v+'</div>';
+const button=(text,key,value,attrs='')=>'<button data-key="'+key+'" data-value="'+value+'" '+attrs+'>'+text+'</button>';
+const seg=(names,key,cl='')=>'<div class="seg '+cl+'">'+names.map((n,i)=>button(n,key,i,'aria-pressed="'+(state[key]===i)+'"')).join('')+'</div>';
+const mac=row('MacBook Pro',sub('M5 Max · up 3d 4h'),'mac');
+const footer='<div class="bottom"><span>Activity Monitor</span><span>Settings…<i>⌘,</i></span><span>Quit<i>⌘Q</i></span></div>';
+const load=card(row(label('CPU','cpu'),'<span class="big">23%</span>')+graph()+
+ '<div class="cores">'+[21,19,44,34,18,12,46,53,18,12,7,15,26,14,11,18,21,25].map(v=>'<span><i style="height:'+v+'%"></i></span>').join('')+'</div>'+
+ row(sub('User 14% · System 9%'),sub('Load 2.41 · 54°C')));
+const ramBar=meter(['memory',38],['orange',15],['green',8]);
+const ram=card(row(label('Memory','memory'),'<span class="big">39 GB '+sub('/ 64 GB')+'</span>')+ramBar+
+ '<div class="legend">'+['App','Wired','Compressed','Free'].map((n,i)=>'<span style="--dot:'+tone(['memory','orange','green','silvery'][i])+'">'+n+'</span>').join('')+'</div>'+
+ row(sub('Pressure: <span style="color:var(--green)">Normal</span>'),sub('Swap 0.4 GB')));
+const network=card(row('<span>'+label('Network','down')+' '+sub('· Wi-Fi')+'</span>','<span class="rates"><b style="color:var(--up)">↑</b> 84 KB/s　<b style="color:var(--down)">↓</b> 1.2 MB/s</span>')+graph(true)+row(sub('Today ↓ 8.6 GB · ↑ 1.1 GB'),sub('192.168.1.24')));
+const disk=card(row(label('Disk','orange'),sub('428 GB free'))+meter(['orange',57])+sub('R 2.4 MB/s · W 870 KB/s'));
+const battery=card(row(label('Battery','green'),sub('82%'))+meter(['green',82])+sub('6h 14m left · 98% health'));
+const local=load+ram+network+'<div class="pair">'+disk+battery+'</div>';
+function apps(){
+ const list=[['T3 Code',28.4,3.2],['WindowServer',14.1,.684],['Safari',9.8,5.4],['Xcode',6.7,7.8],['Finder',2.1,.212],['Messages',1.8,1.2],['Preview',.7,.824]];
+ const k=state.sort+1;
+ return '<div class="apps">'+row('<span class="caption">TOP APPS</span>',seg(['CPU','Memory'],'sort','tiny'))+
+ list.sort((a,b)=>b[k]-a[k]).slice(0,5).map(([name,p,m])=>'<div class="process"><span>'+name+(name==='WindowServer'?'<span class="tag">system</span>':'')+'</span><span class="'+(k===2?'muted':'')+'">'+p.toFixed(1)+'%</span><span class="'+(k===1?'muted':'')+'">'+(m<1?Math.round(m*1000)+' MB':m+' GB')+'</span></div>').join('')+'</div>';
+}
+function computer(name,free,percent,used,total){
+ return '<div class="remote">'+row(name,sub(free+' GB disk free'))+row('CPU',sub(percent+'%'),'sub')+
+ row('Memory',sub(used+' / '+total+' GB'),'sub')+meter(['cpu',percent])+meter(['memory',used/total*100])+'</div>';
+}
+const computers=card(row(label('Other computers','mint'))+computer('Mac mini',216,37,20,32)+computer('Mac Studio',872,11,28,64));
+function quota(title,v,max,unit='',indent=false){
+ return '<div class="quota '+(indent?'indent':'')+'"><span>'+title+'</span>'+meter(['cpu',v/max*100])+'<span>'+unit+v+sub(' of '+unit+max)+'</span></div>';
+}
+const boat=card(row(label('Boat','cpu'),sub('Renews Jan 12'))+quota('Machine time',14,25,'$')+sub('At this pace, $22 by renewal.')+
+ '<span style="font-size:11px">Starts</span>'+quota('Last 24 hours',86,500,'',true)+quota('Last hour',12,100,'',true)+quota('Last minute',1,10,'',true)+quota('Machines on',2,5)+quota('Saved snapshots',3,10));
+function rpm(){return [1820,1200+state.speed*40,5200][state.mode]}
+function fans(){
+ return card(row(label('Fans','cyan'),'<small class="speed">'+rpm().toLocaleString('en-US')+' rpm</small>')+
+ seg(['Automatic','Custom','Full speed'],'mode','mode')+
+ (state.mode===1?row('<input type="range" aria-label="Fan speed" value="'+state.speed+'">',sub('Custom speed')):''));
+}
+function monitors(){
+ const n=state.displays.filter(Boolean).length;
+ return card(row(label('Monitors','indigo'),'<div class="switches">'+(n<2?button('All on','all',1):'')+(n?button('All off','all',0):'')+'</div>')+
+ ['Studio Display','Dell U2723QE'].map((d,i)=>row(d,button('<i></i>','display',i,'role="switch" aria-checked="'+state.displays[i]+'" aria-label="'+d+'" class="toggle"'))).join('')+
+ (n<2?sub('Quitting Pulse turns monitors back on.'):''));
+}
+function extras(){
+ return [
+  ['Other computers','mint','2 online',computers],['Boat','cpu','$14 of $25',boat],
+  ['Fans','cyan',['Automatic','Custom','Full speed'][state.mode],fans()],
+  ['Monitors','indigo',state.displays.filter(Boolean).length+' of 2 on',monitors()]
+ ];
+}
+function link([name,color,summary,detail,plot],i,fold=false){
+ const open=fold&&state.fold===i;
+ const btn=button(label(name,color)+(plot?'<span class="miniPlot">'+plot+'</span>':'')+sub(summary)+'<i class="arrow"></i>',
+  fold?'fold':'page',i,'class="link"'+(fold?' aria-expanded="'+open+'"':''));
+ return fold?'<div class="fold">'+btn+(open?detail:'')+'</div>':btn;
+}
+function proposed(){
+ const groups=extras();
+ if(state.view===1){
+  return seg(['This Mac','Remote','Controls'],'tab')+'<div class="scroll stack">'+[local+apps(),computers+boat,fans()+monitors()][state.tab]+'</div>';
+ }
+ if(state.view===2){
+  return '<div class="scroll stack">'+local+'<div class="group">'+groups.map((g,i)=>link(g,i,true)).join('')+'</div>'+apps()+'</div>';
+ }
+ const pages=[['CPU','cpu','23% · 54°C',load,graph(false,true)],['Memory','memory','39 / 64 GB',ram,ramBar],
+  ['Network','down','↓ 1.2 MB/s',network,graph(true,true)],['Disk','orange','428 GB free',disk,meter(['orange',57])],
+  ['Battery','green','82%',battery,meter(['green',82])],...groups];
+ if(state.page!==-1) return '<div class="row">'+button('‹ Overview','page',-1,'class="back"')+'</div>'+pages[state.page][3]+(state.page<2?apps():'');
+ return '<div class="group compact">'+pages.slice(0,5).map((g,i)=>link(g,i)).join('')+'</div><div class="group">'+groups.map((g,i)=>link(g,i+5)).join('')+'</div>'+apps();
+}
+function landscape(id){
+ return `<svg aria-hidden="true" class="land" viewBox="0 0 360 704" preserveAspectRatio="none">
+ <defs>
+ <linearGradient id="ridge${id}" x1="0" x2="0.7" y1="0.2" y2=".95"><stop stop-color="#a478aa"/><stop offset="1" stop-color="#575f9c"/></linearGradient>
+ <linearGradient id="slope${id}" x1="0" y1=".2" x2=".9" y2=".5"><stop stop-color="#495996"/><stop offset="1" stop-color="#293d76"/></linearGradient>
+ <linearGradient id="bay${id}" x1=".3" x2=".45" y1="0" y2="1"><stop stop-color="#968bb9"/><stop offset=".22" stop-color="#5675ae"/><stop offset="1" stop-color="#274170"/></linearGradient>
+ </defs>
+ <circle cx="265" cy="320" r="26" fill="#ffefc9" opacity=".96"/>
+ <path fill="url(#ridge${id})" d="M0 298 Q23 302 44 328 T91 360 L110 352 137 373 160 382 180 386 204 375 211 377 232 366 254 372 307 343 325 344 360 329V510H0Z"/>
+ <path fill="url(#slope${id})" d="M0 351 Q28 369 57 378 T130 410 Q153 425 211 420 L253 407 279 404 304 383 317 382 341 366 360 364 V510H0Z"/>
+ <path fill="url(#bay${id})" d="M0 439 H360V704H0Z"/>
+ <path fill="#3a487e" d="M0 388 Q54 424 78 432 L134 444 181 454 119 466 0 468Z"/>
+ <path fill="#303d71" d="M360 399 Q324 440 296 454 L220 486 165 498 212 509 277 514 360 526Z"/>
+ <path fill="#233866" d="M0 441 L46 467 92 495 143 515 117 528 190 551 0 565Z"/>
+ <path fill="#162d58" d="M360 474 Q328 515 287 526 T184 574 L259 593 153 645 360 651Z"/>
+ <path fill="#16274e" d="M0 511 L60 554 122 576 168 605 92 644 0 665Z"/>
+ <path fill="#101f40" d="M0 571 Q40 615 95 624 T226 704 H0ZM360 572 L309 609 270 618 243 637 215 663 149 704H360Z"/>
+ </svg>`;
+}
+const bar=`<div class="bar">
+ <div class="wireless">
+ <svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="white" stroke-width="2.2"><path d="M1 4Q8-2 15 4M3.5 7Q8 3 12.5 7M6 10Q8 8 10 10"/></svg>
+ <svg width="24" height="12" viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" stroke="#fffb" fill="none"/><rect x="2" y="2" width="14" height="8" rx="1.5" fill="white"/><rect x="22" y="4" width="1.5" height="4" rx=".75" fill="white"/></svg>
+ </div>
+ <div class="status"><div>${graph(false,true)}CPU</div><div>${meter(['memory',61])}MEM</div><div>${graph(true,true)}NET</div></div>
+ <div class="clock"><svg width="15" height="14" viewBox="0 0 15 14" fill="white"><rect x="0" y="1" width="15" height="5" rx="2.5"/><circle cx="3" cy="3.5" r="1.7" fill="#556098"/><rect x="0" y="8" width="15" height="5" rx="2.5"/><circle cx="12" cy="10.5" r="1.7" fill="#556098"/></svg>9:41 AM</div>
+ </div>`;
+const guides=[
+ '<strong>Current menu.</strong> Scroll past the other computers, Boat, fans and monitors to reach Top Apps.',
+ '<strong>A · Three tabs.</strong> Keep the full graphs and Top Apps together. Try Remote for other computers and Boat, or Controls for fans and monitors.',
+ '<strong>B · Expand in place.</strong> See all four extra sections at a glance. Click a row to open it. Only one stays open at a time.',
+ '<strong>C · Compact overview.</strong> See every section and Top Apps together. Click a reading for the full graph or a row for its controls.'
+];
+const narrow=matchMedia('(max-width:689px)');
+function measure(){
+ const current=$('.old .scroll').scrollHeight+24;
+ const panel=$('.new .panel'), scroller=$('.new .scroll');
+ const next=panel.offsetHeight+(scroller?scroller.scrollHeight-scroller.clientHeight:0);
+ $('#change').textContent=next&&current>24&&next<current?Math.round(100*(1-next/current))+'% shorter':'';
+}
+function paint(){
+ const before=$('.old .scroll')?.scrollTop||0;
+ const after=state.view===2?$('.new .scroll')?.scrollTop||0:0;
+ const focus=document.activeElement;
+ const target=focus?.dataset?.key?['.'+focus.closest('section').className,focus.dataset.key,focus.dataset.value]:null;
+ if(!narrow.matches&&!state.view) state.view=1;
+ $('.comparison').classList.toggle('original',!state.view);
+ $('.comparison').classList.toggle('expand',state.view===2);
+ document.querySelectorAll('nav button').forEach(el=>el.setAttribute('aria-pressed',Number(el.dataset.view)===state.view));
+ $('#guide').innerHTML=guides[state.view];
+ $('#name').textContent=['','A · Tabs','B · Expand','C · Compact'][state.view];
+ $('.old .scene').innerHTML=landscape(0)+bar+'<div class="panel"><div class="scroll stack">'+mac+local+computers+boat+fans()+monitors()+apps()+footer+'</div></div>';
+ $('.new .scene').innerHTML=landscape(1)+bar+'<div class="panel stack">'+mac+proposed()+footer+'</div>';
+ $('.old .scroll').scrollTop=before;
+ if($('.new .scroll')) $('.new .scroll').scrollTop=after;
+ if(target) $(target[0]+' [data-key="'+target[1]+'"][data-value="'+target[2]+'"]')?.focus({preventScroll:true});
+ measure();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b)return;
+ if(b.dataset.view!==undefined){
+  state.view=Number(b.dataset.view);
+  state.page=state.fold=-1;
+  state.tab=0;
+ }else{
+  const key=b.dataset.key,v=Number(b.dataset.value);
+  if(key==='all')state.displays.fill(Boolean(v));
+  else if(key==='display')state.displays[v]=!state.displays[v];
+  else if(key==='fold')state.fold=state.fold===v?-1:v;
+  else state[key]=v;
+ }
+ paint();
+ if(b.dataset.key==='fold'&&state.fold!==-1){
+  const scroller=$('.new .scroll'),delta=$('.new [aria-expanded=true]').parentElement.getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom;
+  if(delta>0)scroller.scrollTop+=delta+4;
+ }
+ if(b.dataset.key==='page') $('.new .back')?.focus({preventScroll:true});
+});
+document.addEventListener('input',e=>{
+ if(e.target.type!=='range')return;
+ state.speed=Number(e.target.value);
+ document.querySelectorAll('input').forEach(r=>r.value=state.speed);
+ document.querySelectorAll('.speed').forEach(s=>s.textContent=rpm().toLocaleString('en-US')+' rpm');
+});
+narrow.addEventListener('change',paint);
+window.addEventListener('resize',measure);
+paint();
+</script>
+</body>
+</html>
