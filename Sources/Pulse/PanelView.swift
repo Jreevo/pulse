@@ -13,6 +13,7 @@ struct PanelView: View {
     let fans: FanController
     let computers: RemoteComputers
     let boat: BoatAccount
+    let instaBox: InstaBoxAccount
     let actions: PanelActions
     /// Set when the panel is too tall for the screen it opens on.
     var scrollHeight: CGFloat?
@@ -36,6 +37,7 @@ struct PanelView: View {
                 if monitor.battery.present { batteryCard }
             }
             ComputersCard(computers: computers)
+            InstaBoxCard(account: instaBox)
             BoatCard(boat: boat)
             FansCard(fans: fans)
             MonitorsCard(controller: monitors)

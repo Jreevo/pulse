@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let monitors = MonitorController()
     private let fans = FanController()
     private let computers = RemoteComputers()
+    private let instaBox = InstaBoxAccount()
     private let boat = BoatAccount()
     private var termination: DispatchSourceSignal?
     private var statusItem: NSStatusItem!
@@ -141,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             monitors.panelOpened()
             fans.panelOpened()
             computers.panelOpened()
+            instaBox.panelOpened()
             boat.panelOpened()
             // The panel is built on open and dropped on close, so a hidden panel never redraws in the background.
             popover.contentViewController = makePanel()
@@ -171,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         monitors.panelClosed()
         fans.panelClosed()
         computers.panelClosed()
+        instaBox.panelClosed()
         boat.panelClosed()
         popover.contentViewController = nil
     }
@@ -192,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             openSettings: { [weak self] in self?.openSettings() },
             quit: { NSApp.terminate(nil) }
         )
-        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, monitors: monitors, fans: fans, computers: computers, boat: boat, actions: actions, scrollHeight: scrollHeight))
+        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, monitors: monitors, fans: fans, computers: computers, boat: boat, instaBox: instaBox, actions: actions, scrollHeight: scrollHeight))
         hosting.sizingOptions = .preferredContentSize
         return hosting
     }

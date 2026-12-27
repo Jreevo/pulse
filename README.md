@@ -35,8 +35,9 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - `Sources/PulseFanCore/` — fan engine with the safety rules (unit tested against fake hardware), SMC access, app/helper protocol
 - `Sources/PulseFanHelper/` — the root helper; `Sources/PulseSensorsC/smc.c` — SMC reads and writes
 - `Sources/Pulse/RemoteComputers.swift`, `RemoteUsage.swift` — other computers' usage (see "Other computers")
+- `Sources/Pulse/InstaBoxUsage.swift` — InstaBox usage and polling
 - `Sources/Pulse/BoatUsage.swift` — boat.dev plan use (see "Boat")
-- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors, Other computers and Boat cards
+- `Sources/Pulse/ControlCards.swift` — the Fans, Monitors, Other computers, InstaBox and Boat cards
 - `Sources/Pulse/PanelView.swift`, `SettingsView.swift`, `App.swift` — UI and NSStatusItem/NSPopover shell
 
 ## External monitors
@@ -59,6 +60,11 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - This account's Tailscale computers appear by themselves (`tailscale status --json`); if `~/.ssh/config` has an entry of the same name, only its user name, key and port are used; the address always comes from Tailscale. Computers found on the local network (Bonjour, only while Settings is open) or typed in are opt-in, so Pulse never tries to sign in to strangers' computers.
 - Each computer needs Remote Login and this Mac's SSH key. Pulse never asks for a password. New host keys are remembered, changed ones refused.
 - Memory is counted like this Mac's (app + wired + compressed, without cached files), so it reads lower than `top`.
+
+## InstaBox
+
+- The card above Boat reads account usage from the standalone CLI at `~/.local/bin/instabox`. It stays hidden without that executable. It runs `usage --json` on open and every 30 seconds until close. It never opens a machine or asks for a key.
+- Usage is the provider’s monthly estimate, which can lag active jobs. Machines include paused machines. Running is separate. Disk is allocated capacity in GiB. Zero or missing snapshot limits show the count alone.
 
 ## Boat
 
