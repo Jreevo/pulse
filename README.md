@@ -79,7 +79,7 @@ Builds a universal app (Apple silicon + Intel), signs it with a Developer ID, no
 - Not sandboxed: the temperature sensor and IOKit disk stats need it. Distribution outside the Mac App Store needs a Developer ID signature + notarization; the build script ad-hoc signs for local use.
 - Top apps: the user's processes come from `proc_pid_rusage` (physical footprint). Root/system-account processes (WindowServer, Backblaze, etc.) are denied to unprivileged apps, so they're filled in from Apple's setuid `/bin/ps` (RSS memory) and tagged "system". `kernel_task` isn't listed by ps (only `top` shows it, at ~0.7 s CPU per call); its time shows as System CPU.
 - Opens at login by default (registered via `SMAppService.mainApp` on first run; toggle in Settings).
-- Process scanning (including the ps call, on a background queue) only runs while the panel is open (or while a CPU alert is building) to keep idle cost ~1% of one core.
+- Process scanning (including the ps call, on a background queue) only runs while This Mac is visible (or while a CPU alert is building) to keep idle cost ~1% of one core.
 - Performance (M5 Max, 3 displays, 2 s refresh): ~0.7% of one core idle, ~1.7% with the panel open, ~17 MB.
   Most remaining idle cost is AppKit snapshotting the status item for each display's menu bar.
   Measure with `scripts/measure.sh [seconds]`; per-sensor timing with `PULSE_PROFILE=1 build/Pulse.app/Contents/MacOS/Pulse`.

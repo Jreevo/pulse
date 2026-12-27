@@ -33,17 +33,31 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            Picker("View", selection: $tab) {
+            HStack(spacing: 2) {
                 ForEach(PanelTab.allCases, id: \.self) { item in
                     let warning = needsAttention(item)
-                    Text(item.title + (warning ? " •" : ""))
-                        .accessibilityLabel(item.title + (warning ? ", needs attention" : ""))
-                        .tag(item)
+                    Button {
+                        tab = item
+                    } label: {
+                        Text(item.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(maxWidth: .infinity, minHeight: 24)
+                            .background(.primary.opacity(tab == item ? 0.20 : 0), in: RoundedRectangle(cornerRadius: 5))
+                            .overlay(alignment: .trailing) {
+                                if warning {
+                                    Circle().fill(.orange).frame(width: 6, height: 6).padding(.trailing, 8)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("pulse.tab." + item.rawValue)
+                    .accessibilityLabel(item.title + (warning ? ", needs attention" : ""))
+                    .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("pulse.tabs")
+            .padding(2)
+            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
 
             PanelBody { page }
                 .id(tab) // A long Remote list must not carry its scroll position to another tab.
@@ -54,6 +68,12 @@ struct PanelView: View {
         .frame(width: 340)
         .frame(maxHeight: maximumHeight)
         .font(.system(size: 12))
+        .onChange(of: tab, initial: true) { _, selection in
+            guard monitor.panelVisible else { return }
+            monitor.topAppsVisible = selection == .thisMac
+            fans.controlsVisible = selection == .controls
+            monitors.controlsVisible = selection == .controls
+        }
     }
 
     @ViewBuilder private var page: some View {
@@ -66,13 +86,17 @@ struct PanelView: View {
                 diskCard
                 if monitor.battery.present { batteryCard }
             }
-            processes
+            TopApps(monitor: monitor, prefs: prefs)
         case .remote:
             if computers.entries.isEmpty && !instaBox.installed && !boat.installed {
                 Card {
-                    Text("No remote usage to show.").fontWeight(.semibold)
-                    Button("Add a computer in Settings…", action: actions.openSettings)
-                        .buttonStyle(.link)
+                    if computers.checkingForComputers {
+                        Text("Checking for computers…").foregroundStyle(.secondary)
+                    } else {
+                        Text("No remote usage to show.").fontWeight(.semibold)
+                        Button("Add a computer in Settings…", action: actions.openSettings)
+                            .buttonStyle(.link)
+                    }
                 }
             } else {
                 ComputersCard(computers: computers)
@@ -98,9 +122,9 @@ struct PanelView: View {
         case .remote:
             return computers.entries.contains { $0.problem != nil }
                 || (instaBox.installed && (instaBox.problem != nil || instaBox.reading?.needsAttention == true))
-                || (boat.installed && (boat.problem != nil || boat.reading?.canStart == false))
+                || (boat.installed && (boat.problem != nil || (boat.live && boat.reading?.needsAttention == true)))
         case .controls:
-            return (!fans.fans.isEmpty && (!fans.readable || fans.note != nil || fans.otherFanApp))
+            return (!fans.fans.isEmpty && (!fans.readable || (fans.canControl && (fans.note != nil || fans.otherFanApp))))
                 || monitors.message != nil || !monitors.missing.isEmpty || !monitors.appsToAllow.isEmpty
         }
     }
@@ -253,14 +277,33 @@ struct PanelView: View {
         return parts.joined(separator: " · ")
     }
 
-    // MARK: Processes
+    // MARK: Footer
 
-    private var processes: some View {
+    private var footer: some View {
+        VStack(spacing: 6) {
+            Divider()
+            HStack {
+                FooterButton("Activity Monitor", action: actions.openActivityMonitor)
+                Spacer()
+                FooterButton("Settings…", shortcut: "⌘,", action: actions.openSettings)
+                    .keyboardShortcut(",", modifiers: .command)
+                FooterButton("Quit", shortcut: "⌘Q", action: actions.quit)
+                    .keyboardShortcut("q", modifiers: .command)
+            }
+        }
+    }
+}
+
+private struct TopApps: View {
+    @ObservedObject var monitor: SystemMonitor
+    @ObservedObject var prefs: Prefs
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text("TOP APPS").font(.system(size: 10, weight: .medium)).kerning(0.6).foregroundStyle(.tertiary)
                 Spacer()
-                Picker("", selection: $prefs.processSort) {
+                Picker("Sort Top Apps by", selection: $prefs.processSort) {
                     Text("CPU").tag(ProcessSort.cpu)
                     Text("Memory").tag(ProcessSort.memory)
                 }
@@ -307,22 +350,6 @@ struct PanelView: View {
             : list.sorted { $0.memory > $1.memory }
         return Array(sorted.prefix(5))
     }
-
-    // MARK: Footer
-
-    private var footer: some View {
-        VStack(spacing: 6) {
-            Divider()
-            HStack {
-                FooterButton("Activity Monitor", action: actions.openActivityMonitor)
-                Spacer()
-                FooterButton("Settings…", shortcut: "⌘,", action: actions.openSettings)
-                    .keyboardShortcut(",", modifiers: .command)
-                FooterButton("Quit", shortcut: "⌘Q", action: actions.quit)
-                    .keyboardShortcut("q", modifiers: .command)
-            }
-        }
-    }
 }
 
 /// Keep the header, selector and actions outside the scrolling area. Reevaluate the
@@ -341,6 +368,10 @@ struct PanelBody<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension BoatReading {
+    var needsAttention: Bool { !canStart || (planSeconds > 0 && secondsLeft <= 0) }
 }
 
 extension InstaBoxReading {

@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             Prof.t("alerts") { self?.alerts.evaluate() }
             if self?.monitor.panelVisible == true {
                 Prof.t("fans") { self?.fans.refresh() }
+                self?.updatePanelHeight()
             }
         }.store(in: &cancellables)
         prefs.objectWillChange.sink { [weak self] in
@@ -153,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             guard popover.isShown else { return panelClosed() }   // can fail while screens are changing
+            updatePanelHeight()
             popover.contentViewController?.view.window?.makeKey()
         }
     }
@@ -175,9 +177,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.contentViewController = nil
     }
 
+    private var panelHeightLimit: CGFloat {
+        let screen = popover.contentViewController?.view.window?.screen ?? statusItem.button?.window?.screen
+        return min(700, (screen?.visibleFrame.height ?? 720) - 20)
+    }
+
+    // Keep the same hosting controller and tab if the visible screen changes while open.
+    private func updatePanelHeight() {
+        guard let host = popover.contentViewController as? NSHostingController<PanelView> else { return }
+        let limit = panelHeightLimit
+        if host.rootView.maximumHeight != limit { host.rootView.maximumHeight = limit }
+    }
+
     private func makePanel() -> NSViewController {
-        // Leave space for the popover arrow. Long lists scroll inside the selected tab.
-        let available = (statusItem.button?.window?.screen?.visibleFrame.height ?? 720) - 20
         let actions = PanelActions(
             openActivityMonitor: { [weak self] in self?.openActivityMonitor() },
             openSettings: { [weak self] in self?.openSettings() },
@@ -185,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         )
         let hosting = NSHostingController(rootView: PanelView(
             monitor: monitor, monitors: monitors, fans: fans, computers: computers,
-            boat: boat, instaBox: instaBox, actions: actions, maximumHeight: min(700, available)
+            boat: boat, instaBox: instaBox, actions: actions, maximumHeight: panelHeightLimit
         ))
         hosting.sizingOptions = .preferredContentSize
         return hosting
