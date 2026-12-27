@@ -1,0 +1,63 @@
+import XCTest
+import SwiftUI
+@testable import Pulse
+
+final class PanelTests: XCTestCase {
+    func testInstaBoxAttention() throws {
+        func warning(_ cost: String) throws -> Bool {
+            let json = """
+            {"machines":1,"snapshots":0,"limits":{"maxMachines":2},"cost":{\(cost)}}
+            """
+            return try JSONDecoder().decode(InstaBoxReading.self, from: Data(json.utf8)).needsAttention
+        }
+        XCTAssertFalse(try warning(""))
+        XCTAssertFalse(try warning(#""creditRemainingUSD":0,"allowanceUSD":0"#))
+        XCTAssertFalse(try warning(#""starts":{"nextStartUSD":0}"#))
+        XCTAssertTrue(try warning(#""starts":{"nextStartBlocked":true}"#))
+        XCTAssertTrue(try warning(#""starts":{"nextStartUSD":0.05}"#))
+        XCTAssertTrue(try warning(#""creditRemainingUSD":0,"allowanceUSD":25"#))
+        XCTAssertTrue(try warning(#""overageUSD":1"#))
+    }
+
+    // No panelOpened calls: no network connections, login items or hardware changes.
+    @MainActor
+    func testSelectedPageFitsAndRespectsScreenLimit() throws {
+        let suite = "PulsePanelTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let computers = RemoteComputers(defaults: defaults)
+        let displays = DisplayController(defaults: defaults)
+        let panel = PanelView(
+            monitor: SystemMonitor(), monitors: MonitorController(switcher: MonitorSwitcher(displays: displays)),
+            fans: FanController(), computers: computers, boat: BoatAccount(), instaBox: InstaBoxAccount(),
+            actions: PanelActions(openActivityMonitor: {}, openSettings: {}, quit: {}), maximumHeight: 700
+        )
+
+        func size(_ limit: CGFloat = 700) -> CGSize {
+            var view = panel
+            view.maximumHeight = limit
+            let host = NSHostingController(rootView: view.defaultAppStorage(defaults))
+            host.sizingOptions = .preferredContentSize
+            host.view.layoutSubtreeIfNeeded()
+            return host.view.fittingSize
+        }
+
+        XCTAssertEqual(PanelTab.allCases.map(\.title), ["This Mac", "Remote", "Controls"])
+        let initial = size()
+        XCTAssertEqual(initial.width, 340, accuracy: 1)
+        XCTAssertGreaterThan(initial.height, 400)
+        XCTAssertLessThan(initial.height, 700)
+        XCTAssertEqual(size(300).height, 300, accuracy: 1)
+        defaults.set(PanelTab.remote.rawValue, forKey: "panelTab")
+        let empty = size()
+        XCTAssertLessThan(empty.height, initial.height)
+        XCTAssertGreaterThan(empty.height, 110)
+        for i in 0..<35 { XCTAssertTrue(computers.add("test-\(i).local")) }
+        XCTAssertEqual(size().height, 700, accuracy: 1)
+        XCTAssertEqual(size(380).height, 380, accuracy: 1)
+        defaults.set(PanelTab.controls.rawValue, forKey: "panelTab")
+        XCTAssertLessThan(size().height, 700)
+        defaults.set(PanelTab.thisMac.rawValue, forKey: "panelTab")
+        XCTAssertEqual(size().height, initial.height, accuracy: 1)
+    }
+}
