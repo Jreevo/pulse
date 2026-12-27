@@ -26,6 +26,17 @@ final class BoatTests: XCTestCase {
         XCTAssertEqual(r.extraSnapshotDollars, 0.0448)
     }
 
+    func testRemoteWarningWhenPlanRunsOutOrStartsAreBlocked() throws {
+        var reading = try read(limits)
+        XCTAssertFalse(reading.needsAttention)
+        reading.secondsLeft = 0
+        XCTAssertTrue(reading.needsAttention)
+        reading.planSeconds = 0
+        XCTAssertFalse(reading.needsAttention)
+        reading.canStart = false
+        XCTAssertTrue(reading.needsAttention)
+    }
+
     func testForecast() throws {
         // 31 days at 17,276 seconds a day, 100,000 seconds to the dollar: $19.99 - $5.36.
         XCTAssertEqual(try read(limits).forecast, "At this pace, about $14 left at renewal")

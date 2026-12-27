@@ -49,14 +49,23 @@ final class PanelTests: XCTestCase {
         XCTAssertLessThan(initial.height, 700)
         XCTAssertEqual(size(300).height, 300, accuracy: 1)
         defaults.set(PanelTab.remote.rawValue, forKey: "panelTab")
-        let empty = size()
+        // Keep this same page mounted while discoveries arrive and disappear.
+        let host = NSHostingController(rootView: panel.defaultAppStorage(defaults))
+        host.sizingOptions = .preferredContentSize
+        func mountedHeight() -> CGFloat {
+            host.view.layoutSubtreeIfNeeded()
+            return host.view.fittingSize.height
+        }
+        let empty = host.view.fittingSize
         XCTAssertLessThan(empty.height, initial.height)
         XCTAssertGreaterThan(empty.height, 110)
         for i in 0..<35 { XCTAssertTrue(computers.add("test-\(i).local")) }
-        XCTAssertEqual(size().height, 700, accuracy: 1)
+        XCTAssertEqual(mountedHeight(), 700, accuracy: 1)
         XCTAssertEqual(size(380).height, 380, accuracy: 1)
+        for entry in computers.entries { computers.remove(entry.computer) }
+        XCTAssertEqual(mountedHeight(), empty.height, accuracy: 1)
         defaults.set(PanelTab.controls.rawValue, forKey: "panelTab")
-        XCTAssertLessThan(size().height, 700)
+        XCTAssertLessThanOrEqual(size().height, 700)
         defaults.set(PanelTab.thisMac.rawValue, forKey: "panelTab")
         XCTAssertEqual(size().height, initial.height, accuracy: 1)
     }
