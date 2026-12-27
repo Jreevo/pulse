@@ -2,6 +2,8 @@
 
 A macOS menu bar system monitor: CPU, memory, network, disk, battery, temperature and top apps. It can also switch external monitors off and on, control the fans, and show the usage of your other computers and your boat.dev account.
 
+The panel opens on **This Mac** with the full graphs and Top Apps. **Remote** shows other computers, InstaBox and Boat when available. **Controls** groups fans and external monitors. Pulse remembers your last tab. A dot flags a tab that needs attention. Long lists scroll between the tab selector and the fixed footer.
+
 ## Download
 
 **[Download Pulse for Mac](https://github.com/Jreevo/pulse/releases/latest/download/Pulse.zip)** (signed and notarized, Apple silicon and Intel, macOS 14 or later). Unzip it, move Pulse.app to Applications, and open it.

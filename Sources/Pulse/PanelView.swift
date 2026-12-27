@@ -6,29 +6,59 @@ struct PanelActions {
     var quit: () -> Void
 }
 
-struct PanelView: View {
-    @ObservedObject var monitor: SystemMonitor
-    @ObservedObject var prefs = Prefs.shared
-    let monitors: MonitorController
-    let fans: FanController
-    let computers: RemoteComputers
-    let boat: BoatAccount
-    let instaBox: InstaBoxAccount
-    let actions: PanelActions
-    /// Set when the panel is too tall for the screen it opens on.
-    var scrollHeight: CGFloat?
+enum PanelTab: String, CaseIterable {
+    case thisMac, remote, controls
 
-    var body: some View {
-        if let scrollHeight {
-            ScrollView { content }.frame(width: 340, height: scrollHeight)
-        } else {
-            content
+    var title: String {
+        switch self {
+        case .thisMac: "This Mac"
+        case .remote: "Remote"
+        case .controls: "Controls"
         }
     }
+}
 
-    private var content: some View {
+struct PanelView: View {
+    @AppStorage("panelTab") private var tab = PanelTab.thisMac
+    @ObservedObject var monitor: SystemMonitor
+    @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var monitors: MonitorController
+    @ObservedObject var fans: FanController
+    @ObservedObject var computers: RemoteComputers
+    @ObservedObject var boat: BoatAccount
+    @ObservedObject var instaBox: InstaBoxAccount
+    let actions: PanelActions
+    var maximumHeight: CGFloat
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            Picker("View", selection: $tab) {
+                ForEach(PanelTab.allCases, id: \.self) { item in
+                    let warning = needsAttention(item)
+                    Text(item.title + (warning ? " •" : ""))
+                        .accessibilityLabel(item.title + (warning ? ", needs attention" : ""))
+                        .tag(item)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("pulse.tabs")
+
+            PanelBody { page }
+                .id(tab) // A long Remote list must not carry its scroll position to another tab.
+                .layoutPriority(-1)
+            footer
+        }
+        .padding(12)
+        .frame(width: 340)
+        .frame(maxHeight: maximumHeight)
+        .font(.system(size: 12))
+    }
+
+    @ViewBuilder private var page: some View {
+        switch tab {
+        case .thisMac:
             cpuCard
             memoryCard
             networkCard
@@ -36,17 +66,43 @@ struct PanelView: View {
                 diskCard
                 if monitor.battery.present { batteryCard }
             }
-            ComputersCard(computers: computers)
-            InstaBoxCard(account: instaBox)
-            BoatCard(boat: boat)
-            FansCard(fans: fans)
-            MonitorsCard(controller: monitors)
             processes
-            footer
+        case .remote:
+            if computers.entries.isEmpty && !instaBox.installed && !boat.installed {
+                Card {
+                    Text("No remote usage to show.").fontWeight(.semibold)
+                    Button("Add a computer in Settings…", action: actions.openSettings)
+                        .buttonStyle(.link)
+                }
+            } else {
+                ComputersCard(computers: computers)
+                InstaBoxCard(account: instaBox)
+                BoatCard(boat: boat)
+            }
+        case .controls:
+            if fans.fans.isEmpty && monitors.monitors.isEmpty {
+                Card { Text("No fans or external monitors detected.").foregroundStyle(.secondary) }
+            } else {
+                FansCard(fans: fans)
+                MonitorsCard(controller: monitors)
+            }
         }
-        .padding(12)
-        .frame(width: 340)
-        .font(.system(size: 12))
+    }
+
+    private func needsAttention(_ item: PanelTab) -> Bool {
+        switch item {
+        case .thisMac:
+            return monitor.memory.pressure != .normal || monitor.cpu.total >= 0.85
+                || (monitor.disk.total > 0 && Double(monitor.disk.available) < prefs.diskThresholdGB * 1e9)
+                || (prefs.tempAlert && (monitor.temperature ?? 0) >= prefs.tempThreshold)
+        case .remote:
+            return computers.entries.contains { $0.problem != nil }
+                || (instaBox.installed && (instaBox.problem != nil || instaBox.reading?.needsAttention == true))
+                || (boat.installed && (boat.problem != nil || boat.reading?.canStart == false))
+        case .controls:
+            return (!fans.fans.isEmpty && (!fans.readable || fans.note != nil || fans.otherFanApp))
+                || monitors.message != nil || !monitors.missing.isEmpty || !monitors.appsToAllow.isEmpty
+        }
     }
 
     // MARK: Header
@@ -266,6 +322,32 @@ struct PanelView: View {
                     .keyboardShortcut("q", modifiers: .command)
             }
         }
+    }
+}
+
+/// Keep the header, selector and actions outside the scrolling area. Reevaluate the
+/// fit when readings arrive, a control expands or the selected tab changes.
+struct PanelBody<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            stack.fixedSize(horizontal: false, vertical: true)
+            ScrollView { stack }
+        }
+    }
+
+    private var stack: some View {
+        VStack(alignment: .leading, spacing: 8) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension InstaBoxReading {
+    var needsAttention: Bool {
+        cost?.starts?.blocked == true || (cost?.starts?.nextStartUSD ?? 0) > 0
+            || (cost?.overageUSD ?? 0) > 0
+            || (cost?.creditRemainingUSD == 0 && (cost?.allowanceUSD ?? 0) > 0)
     }
 }
 

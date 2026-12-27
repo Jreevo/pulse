@@ -49,7 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             Prof.t("alerts") { self?.alerts.evaluate() }
             if self?.monitor.panelVisible == true {
                 Prof.t("fans") { self?.fans.refresh() }
-                self?.keepPanelOnScreen()
             }
         }.store(in: &cancellables)
         prefs.objectWillChange.sink { [weak self] in
@@ -152,8 +151,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 view.layoutSubtreeIfNeeded()
                 popover.contentSize = view.fittingSize
             }
-            panelScrolls = false
-            keepPanelOnScreen()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             guard popover.isShown else { return panelClosed() }   // can fail while screens are changing
             popover.contentViewController?.view.window?.makeKey()
@@ -178,24 +175,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.contentViewController = nil
     }
 
-    /// Switches to a scrolling panel when it's taller than the screen, also if it grows while open.
-    private func keepPanelOnScreen() {
-        guard !panelScrolls, let screen = statusItem.button?.window?.screen else { return }
-        let available = screen.visibleFrame.height - 20
-        guard popover.contentSize.height > available else { return }
-        panelScrolls = true
-        popover.contentViewController = makePanel(scrollHeight: available)
-        popover.contentSize = NSSize(width: 340, height: available)
-    }
-    private var panelScrolls = false
-
-    private func makePanel(scrollHeight: CGFloat? = nil) -> NSViewController {
+    private func makePanel() -> NSViewController {
+        // Leave space for the popover arrow. Long lists scroll inside the selected tab.
+        let available = (statusItem.button?.window?.screen?.visibleFrame.height ?? 720) - 20
         let actions = PanelActions(
             openActivityMonitor: { [weak self] in self?.openActivityMonitor() },
             openSettings: { [weak self] in self?.openSettings() },
             quit: { NSApp.terminate(nil) }
         )
-        let hosting = NSHostingController(rootView: PanelView(monitor: monitor, monitors: monitors, fans: fans, computers: computers, boat: boat, instaBox: instaBox, actions: actions, scrollHeight: scrollHeight))
+        let hosting = NSHostingController(rootView: PanelView(
+            monitor: monitor, monitors: monitors, fans: fans, computers: computers,
+            boat: boat, instaBox: instaBox, actions: actions, maximumHeight: min(700, available)
+        ))
         hosting.sizingOptions = .preferredContentSize
         return hosting
     }
